@@ -24,7 +24,7 @@ router.get("/payway/config", (_req, res) => {
 // POST /api/payments/payway/checkout
 router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
   try {
-    const { items, buyerEmail, token, paymentMethodId, bin, installments = 1, deviceUniqueId } = req.body || {};
+    const { items, buyerEmail, token, paymentMethodId, bin, installments = 1, deviceUniqueId, shipping } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: "El carrito está vacío" });
@@ -66,14 +66,24 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
       });
     }
 
+    const shippingCost = shipping && Number(shipping.cost) > 0 ? Number(shipping.cost) : 0;
+    const grandTotal = total + shippingCost;
+
     const order = await prisma.ecommerceOrder.create({
       data: {
         userId: req.user ? req.user.id : null,
         buyerEmail: req.user ? req.user.email : buyerEmail || null,
-        total,
+        total: grandTotal,
         currency: "ARS",
         status: "PENDING",
         paymentProvider: "PAYWAY",
+        shippingMethod: shipping?.method || "retiro_local",
+        shippingCarrier: shipping?.carrier || "Retiro por local (Marcela Zelaya)",
+        shippingCost,
+        shippingPostalCode: shipping?.postalCode || null,
+        shippingAddress: shipping?.address || null,
+        shippingCity: shipping?.city || null,
+        shippingProvince: shipping?.province || null,
         items: { create: orderItemsData },
       },
       include: { items: true },
@@ -87,7 +97,7 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
       req.socket?.remoteAddress ||
       "190.0.0.1";
     const cleanIp = buyerIp.replace(/^::ffff:/, "");
-    const amountCents = Math.round(total * 100);
+    const amountCents = Math.round(grandTotal * 100);
 
     const paywayPayload = {
       site_transaction_id: `MZ_ORDER_${order.id}_${Date.now()}`,
@@ -232,7 +242,7 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
 // POST /api/payments/checkout
 router.post("/checkout", optionalAuth, async (req, res, next) => {
   try {
-    const { items, buyerEmail } = req.body || {};
+    const { items, buyerEmail, shipping } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: "El carrito está vacío" });
@@ -262,13 +272,24 @@ router.post("/checkout", optionalAuth, async (req, res, next) => {
       });
     }
 
+    const shippingCost = shipping && Number(shipping.cost) > 0 ? Number(shipping.cost) : 0;
+    const grandTotal = total + shippingCost;
+
     const order = await prisma.ecommerceOrder.create({
       data: {
         userId: req.user ? req.user.id : null,
         buyerEmail: req.user ? req.user.email : buyerEmail || null,
-        total,
+        total: grandTotal,
         currency: "ARS",
         status: "PENDING",
+        paymentProvider: "MERCADOPAGO",
+        shippingMethod: shipping?.method || "retiro_local",
+        shippingCarrier: shipping?.carrier || "Retiro por local (Marcela Zelaya)",
+        shippingCost,
+        shippingPostalCode: shipping?.postalCode || null,
+        shippingAddress: shipping?.address || null,
+        shippingCity: shipping?.city || null,
+        shippingProvince: shipping?.province || null,
         items: { create: orderItemsData },
       },
       include: { items: true },
@@ -288,6 +309,16 @@ router.post("/checkout", optionalAuth, async (req, res, next) => {
       unit_price: Number(item.unitPrice),
       currency_id: "ARS",
     }));
+
+    if (shippingCost > 0) {
+      mpItems.push({
+        id: "shipping",
+        title: `Envío (${order.shippingCarrier || "Correo"})`,
+        quantity: 1,
+        unit_price: shippingCost,
+        currency_id: "ARS",
+      });
+    }
 
     const prefBody = {
       items: mpItems,

@@ -431,6 +431,7 @@ model EcommerceProduct {
   imageUrl      String
   images        String[]             @default([])
   stock         Int                  @default(10)
+  weightGrams   Int                  @default(500)
   isActive      Boolean              @default(true)
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
@@ -469,18 +470,26 @@ model EcommerceReview {
 }
 
 model EcommerceOrder {
-  id              Int                  @id @default(autoincrement())
-  userId          Int?
-  buyerEmail      String?
-  total           Float
-  currency        String               @default("ARS")
-  status          EcommerceOrderStatus @default(PENDING)
-  paymentProvider String               @default("PAYWAY")
-  paywayPaymentId String?
-  mpPreferenceId  String?
-  mpPaymentId     String?
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
+  id                 Int                  @id @default(autoincrement())
+  userId             Int?
+  buyerEmail         String?
+  total              Float
+  currency           String               @default("ARS")
+  status             EcommerceOrderStatus @default(PENDING)
+  paymentProvider    String               @default("PAYWAY")
+  paywayPaymentId    String?
+  mpPreferenceId     String?
+  mpPaymentId        String?
+  shippingMethod     String?
+  shippingCarrier    String?
+  shippingCost       Float                @default(0)
+  shippingPostalCode String?
+  shippingAddress    String?
+  shippingCity       String?
+  shippingProvince   String?
+  trackingCode       String?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
   user           User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
   items          EcommerceOrderItem[]

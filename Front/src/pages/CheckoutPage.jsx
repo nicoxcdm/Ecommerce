@@ -1,9 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CreditCard, Loader2, CheckCircle2, ShoppingBag, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, CreditCard, Loader2, CheckCircle2, ShoppingBag, ShieldCheck, Truck, MapPin } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import api from '../services/api'
+
+const DEFAULT_PICKUP = {
+  id: 'retiro_local',
+  carrier: 'Retiro por local (Marcela Zelaya)',
+  title: 'Retiro en sucursal',
+  description: 'Sin costo. Te avisamos por correo cuando tu pedido esté listo.',
+  eta: 'Listo en 24 hs hábiles',
+  cost: 0,
+  requiresAddress: false,
+}
 
 export default function CheckoutPage() {
   const { items, subtotal, clearCart } = useCart()
@@ -15,6 +25,19 @@ export default function CheckoutPage() {
   const [mpLoading, setMpLoading] = useState(false)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+
+  // Envío y estimación por Código Postal
+  const [postalCode, setPostalCode] = useState('')
+  const [quotingShipping, setQuotingShipping] = useState(false)
+  const [shippingError, setShippingError] = useState('')
+  const [shippingOptions, setShippingOptions] = useState([DEFAULT_PICKUP])
+  const [selectedShipping, setSelectedShipping] = useState(DEFAULT_PICKUP)
+  const [shippingAddress, setShippingAddress] = useState('')
+  const [shippingCity, setShippingCity] = useState('')
+  const [shippingProvince, setShippingProvince] = useState('')
+
+  const shippingCost = Number(selectedShipping?.cost || 0)
+  const grandTotal = subtotal + shippingCost
 
   // Datos de tarjeta (Payway)
   const [cardNumber, setCardNumber] = useState('')
@@ -32,6 +55,38 @@ export default function CheckoutPage() {
       .then((res) => setPaywayConfig(res.data))
       .catch(() => {})
   }, [])
+
+  async function handleQuoteShipping(e) {
+    e.preventDefault()
+    setShippingError('')
+    setQuotingShipping(true)
+    try {
+      const res = await api.post('/shipping/quote', {
+        postalCode: postalCode.trim(),
+        items: items.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
+      })
+      const opts = res.data?.options || [DEFAULT_PICKUP]
+      setShippingOptions(opts)
+      const stillExists = opts.find((o) => o.id === selectedShipping?.id)
+      setSelectedShipping(stillExists || opts[0])
+    } catch (err) {
+      setShippingError(err.response?.data?.error || 'No se pudo calcular el envío')
+    } finally {
+      setQuotingShipping(false)
+    }
+  }
+
+  function buildShippingPayload() {
+    return {
+      method: selectedShipping?.id || 'retiro_local',
+      carrier: selectedShipping?.carrier || DEFAULT_PICKUP.carrier,
+      cost: shippingCost,
+      postalCode: postalCode.trim() || null,
+      address: selectedShipping?.requiresAddress ? shippingAddress.trim() : null,
+      city: selectedShipping?.requiresAddress ? shippingCity.trim() : null,
+      province: selectedShipping?.requiresAddress ? shippingProvince.trim() : null,
+    }
+  }
 
   async function handleCardSubmit(e) {
     e.preventDefault()
@@ -83,6 +138,12 @@ export default function CheckoutPage() {
         return
       }
 
+      if (selectedShipping?.requiresAddress && (!shippingAddress.trim() || !shippingCity.trim())) {
+        setError('Completá tu dirección y ciudad para el envío antes de pagar.')
+        setLoading(false)
+        return
+      }
+
       const res = await api.post('/payments/payway/checkout', {
         items: items.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
         buyerEmail: user?.email || undefined,
@@ -91,6 +152,7 @@ export default function CheckoutPage() {
         paymentMethodId: Number(paymentMethodId),
         installments: Number(installments),
         deviceUniqueId,
+        shipping: buildShippingPayload(),
       })
 
       if (res.data?.ok) {
@@ -109,12 +171,17 @@ export default function CheckoutPage() {
 
   async function handleMercadoPago() {
     if (items.length === 0) return
+    if (selectedShipping?.requiresAddress && (!shippingAddress.trim() || !shippingCity.trim())) {
+      setError('Completá tu dirección y ciudad para el envío antes de pagar.')
+      return
+    }
     setMpLoading(true)
     setError('')
     try {
       const res = await api.post('/payments/checkout', {
         items: items.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
         buyerEmail: user?.email || undefined,
+        shipping: buildShippingPayload(),
       })
       const redirectUrl = res.data.initPoint || res.data.sandboxInitPoint
       if (redirectUrl) {
@@ -207,14 +274,125 @@ export default function CheckoutPage() {
             ))}
           </div>
 
-          <div className="pt-4 border-t border-slate-200 dark:border-mz-darkBorder flex items-center justify-between text-lg font-bold text-slate-900 dark:text-white">
-            <span>Total</span>
-            <span>${subtotal.toLocaleString('es-AR')} ARS</span>
+          <div className="pt-4 border-t border-slate-200 dark:border-mz-darkBorder space-y-1.5 text-sm">
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+              <span>Subtotal</span>
+              <span>${subtotal.toLocaleString('es-AR')} ARS</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+              <span>Envío ({selectedShipping?.title || 'Retiro'})</span>
+              <span className={shippingCost === 0 ? 'text-emerald-600 font-semibold' : ''}>
+                {shippingCost === 0 ? 'Gratis' : `$${shippingCost.toLocaleString('es-AR')} ARS`}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-slate-200 dark:border-mz-darkBorder flex items-center justify-between text-lg font-bold text-slate-900 dark:text-white">
+              <span>Total</span>
+              <span>${grandTotal.toLocaleString('es-AR')} ARS</span>
+            </div>
           </div>
         </div>
 
-        {/* Columna derecha: Medios de pago */}
-        <div className="lg:col-span-3 rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-6 shadow-sm space-y-5">
+        {/* Columna derecha: Envío + Medios de pago */}
+        <div className="lg:col-span-3 space-y-5">
+          {/* Bloque de Envío y Estimación */}
+          <div className="rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-6 shadow-sm space-y-4">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              <Truck className="w-5 h-5 text-primary-600" />
+              Envío y entrega
+            </h2>
+
+            <form onSubmit={handleQuoteShipping} className="flex gap-2">
+              <input
+                type="text"
+                maxLength={4}
+                value={postalCode}
+                onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ''))}
+                placeholder="Tu código postal (ej: 1425)"
+                className="flex-1 rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-600"
+              />
+              <button
+                type="submit"
+                disabled={quotingShipping || postalCode.length < 4}
+                className="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors shrink-0"
+              >
+                {quotingShipping ? 'Calculando...' : 'Calcular envío'}
+              </button>
+            </form>
+
+            {shippingError && (
+              <p className="text-xs text-red-600 dark:text-red-400">{shippingError}</p>
+            )}
+
+            <div className="space-y-2">
+              {shippingOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSelectedShipping(opt)}
+                  className={`w-full p-3.5 rounded-xl border-2 text-left flex items-center justify-between gap-3 transition-all ${
+                    selectedShipping?.id === opt.id
+                      ? 'border-primary-600 bg-primary-50/50 dark:bg-mz-darkSurface'
+                      : 'border-slate-200 dark:border-mz-darkBorder hover:border-primary-400'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 dark:text-white">
+                      {opt.title}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {opt.carrier} · {opt.eta}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-sm font-bold shrink-0 ${
+                      opt.cost === 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {opt.cost === 0 ? 'Gratis' : `$${Number(opt.cost).toLocaleString('es-AR')}`}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {selectedShipping?.requiresAddress && (
+              <div className="pt-2 space-y-2.5 border-t border-slate-100 dark:border-mz-darkBorder">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-primary-600" />
+                  Datos de entrega
+                </p>
+                <input
+                  type="text"
+                  required
+                  value={shippingAddress}
+                  onChange={(e) => setShippingAddress(e.target.value)}
+                  placeholder="Calle, altura, piso / depto"
+                  className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-2 text-sm text-black dark:text-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={shippingCity}
+                    onChange={(e) => setShippingCity(e.target.value)}
+                    placeholder="Ciudad / Localidad"
+                    className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-2 text-sm text-black dark:text-white"
+                  />
+                  <input
+                    type="text"
+                    value={shippingProvince}
+                    onChange={(e) => setShippingProvince(e.target.value)}
+                    placeholder="Provincia"
+                    className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-2 text-sm text-black dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bloque de Medios de pago */}
+          <div className="rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-6 shadow-sm space-y-5">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Elegí cómo querés pagar
@@ -396,7 +574,7 @@ export default function CheckoutPage() {
                   ) : (
                     <CreditCard className="w-5 h-5" />
                   )}
-                  {loading ? 'Procesando pago...' : `Pagar $${subtotal.toLocaleString('es-AR')} ARS`}
+                  {loading ? 'Procesando pago...' : `Pagar $${grandTotal.toLocaleString('es-AR')} ARS`}
                 </button>
               </form>
             )}
@@ -427,6 +605,7 @@ export default function CheckoutPage() {
               </span>
             </div>
           </button>
+          </div>
         </div>
       </div>
     </div>

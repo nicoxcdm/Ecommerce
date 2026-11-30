@@ -488,6 +488,10 @@ model EcommerceOrder {
   shippingCity       String?
   shippingProvince   String?
   trackingCode       String?
+  billingIvaCondition String              @default("CONSUMIDOR_FINAL")
+  billingInvoiceType  String              @default("FACTURA_B")
+  billingName         String?
+  billingCuit         String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
 

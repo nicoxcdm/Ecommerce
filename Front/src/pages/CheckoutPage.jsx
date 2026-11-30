@@ -1,9 +1,23 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, CreditCard, Loader2, CheckCircle2, ShoppingBag, ShieldCheck, Truck, MapPin } from 'lucide-react'
+import { ArrowLeft, CreditCard, Loader2, CheckCircle2, ShoppingBag, ShieldCheck, Truck, MapPin, FileText } from 'lucide-react'
 import { useCart } from '../context/CartContext'
 import { useAuth } from '../context/AuthContext'
 import api from '../services/api'
+
+const IVA_CONDITIONS = [
+  { value: 'CONSUMIDOR_FINAL', label: 'Consumidor Final', suggestedType: 'FACTURA_B' },
+  { value: 'MONOTRIBUTO', label: 'Responsable Monotributo', suggestedType: 'FACTURA_A' },
+  { value: 'RESPONSABLE_INSCRIPTO', label: 'Responsable Inscripto (Empresa / RI)', suggestedType: 'FACTURA_A' },
+  { value: 'EXENTO', label: 'IVA Sujeto Exento', suggestedType: 'FACTURA_B' },
+]
+
+function formatCuitInput(raw) {
+  const digits = String(raw || '').replace(/\D/g, '').slice(0, 11)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 10) return `${digits.slice(0, 2)}-${digits.slice(2)}`
+  return `${digits.slice(0, 2)}-${digits.slice(2, 10)}-${digits.slice(10)}`
+}
 
 const DEFAULT_PICKUP = {
   id: 'retiro_local',
@@ -35,6 +49,15 @@ export default function CheckoutPage() {
   const [shippingAddress, setShippingAddress] = useState('')
   const [shippingCity, setShippingCity] = useState('')
   const [shippingProvince, setShippingProvince] = useState('')
+
+  // Datos de Facturación (copiado de Control Stock MZ)
+  const [billingIva, setBillingIva] = useState('CONSUMIDOR_FINAL')
+  const [billingName, setBillingName] = useState('')
+  const [billingCuit, setBillingCuit] = useState('')
+
+  const activeIvaRule = IVA_CONDITIONS.find((c) => c.value === billingIva) || IVA_CONDITIONS[0]
+  const invoiceType = activeIvaRule.suggestedType
+  const requiresCuit = billingIva === 'RESPONSABLE_INSCRIPTO' || billingIva === 'MONOTRIBUTO'
 
   const shippingCost = Number(selectedShipping?.cost || 0)
   const grandTotal = subtotal + shippingCost
@@ -88,6 +111,28 @@ export default function CheckoutPage() {
     }
   }
 
+  function buildBillingPayload() {
+    return {
+      ivaCondition: billingIva,
+      invoiceType,
+      name: billingName.trim() || user?.name || 'CONSUMIDOR FINAL',
+      cuit: requiresCuit ? billingCuit.replace(/\D/g, '') : null,
+    }
+  }
+
+  function validateBilling() {
+    if (billingIva === 'RESPONSABLE_INSCRIPTO') {
+      const digits = billingCuit.replace(/\D/g, '')
+      if (digits.length !== 11) {
+        return 'Para Responsable Inscripto debés ingresar un CUIT válido de 11 dígitos.'
+      }
+      if (!billingName.trim()) {
+        return 'Ingresá la Razón Social o Nombre para la Factura A.'
+      }
+    }
+    return null
+  }
+
   async function handleCardSubmit(e) {
     e.preventDefault()
     if (items.length === 0) return
@@ -138,6 +183,13 @@ export default function CheckoutPage() {
         return
       }
 
+      const billingErr = validateBilling()
+      if (billingErr) {
+        setError(billingErr)
+        setLoading(false)
+        return
+      }
+
       if (selectedShipping?.requiresAddress && (!shippingAddress.trim() || !shippingCity.trim())) {
         setError('Completá tu dirección y ciudad para el envío antes de pagar.')
         setLoading(false)
@@ -153,6 +205,7 @@ export default function CheckoutPage() {
         installments: Number(installments),
         deviceUniqueId,
         shipping: buildShippingPayload(),
+        billing: buildBillingPayload(),
       })
 
       if (res.data?.ok) {
@@ -171,6 +224,11 @@ export default function CheckoutPage() {
 
   async function handleMercadoPago() {
     if (items.length === 0) return
+    const billingErr = validateBilling()
+    if (billingErr) {
+      setError(billingErr)
+      return
+    }
     if (selectedShipping?.requiresAddress && (!shippingAddress.trim() || !shippingCity.trim())) {
       setError('Completá tu dirección y ciudad para el envío antes de pagar.')
       return
@@ -182,6 +240,7 @@ export default function CheckoutPage() {
         items: items.map((i) => ({ productId: i.product.id, quantity: i.quantity })),
         buyerEmail: user?.email || undefined,
         shipping: buildShippingPayload(),
+        billing: buildBillingPayload(),
       })
       const redirectUrl = res.data.initPoint || res.data.sandboxInitPoint
       if (redirectUrl) {
@@ -384,6 +443,68 @@ export default function CheckoutPage() {
                     value={shippingProvince}
                     onChange={(e) => setShippingProvince(e.target.value)}
                     placeholder="Provincia"
+                    className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-2 text-sm text-black dark:text-white"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bloque de Datos de Facturación */}
+          <div className="rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <FileText className="w-5 h-5 text-primary-600" />
+                Datos de facturación
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary-100 dark:bg-mz-darkSurface text-primary-700 dark:text-mz-peachLight">
+                {invoiceType === 'FACTURA_A' ? 'Factura A' : 'Factura B'}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                Condición frente al IVA
+              </label>
+              <select
+                value={billingIva}
+                onChange={(e) => setBillingIva(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-2 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-600"
+              >
+                {IVA_CONDITIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {requiresCuit && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    Razón Social / Nombre {billingIva === 'RESPONSABLE_INSCRIPTO' ? '*' : '(opcional)'}
+                  </label>
+                  <input
+                    type="text"
+                    required={billingIva === 'RESPONSABLE_INSCRIPTO'}
+                    value={billingName}
+                    onChange={(e) => setBillingName(e.target.value)}
+                    placeholder="Ej: Estética SRL"
+                    className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-2 text-sm text-black dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    CUIT {billingIva === 'RESPONSABLE_INSCRIPTO' ? '*' : '(opcional)'}
+                  </label>
+                  <input
+                    type="text"
+                    required={billingIva === 'RESPONSABLE_INSCRIPTO'}
+                    maxLength={13}
+                    value={billingCuit}
+                    onChange={(e) => setBillingCuit(formatCuitInput(e.target.value))}
+                    placeholder="20-12345678-9"
                     className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-2 text-sm text-black dark:text-white"
                   />
                 </div>

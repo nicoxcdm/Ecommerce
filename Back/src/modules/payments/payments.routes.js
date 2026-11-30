@@ -24,7 +24,7 @@ router.get("/payway/config", (_req, res) => {
 // POST /api/payments/payway/checkout
 router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
   try {
-    const { items, buyerEmail, token, paymentMethodId, bin, installments = 1, deviceUniqueId, shipping } = req.body || {};
+    const { items, buyerEmail, token, paymentMethodId, bin, installments = 1, deviceUniqueId, shipping, billing } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: "El carrito está vacío" });
@@ -66,6 +66,16 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
       });
     }
 
+    const ivaCondition = billing?.ivaCondition || "CONSUMIDOR_FINAL";
+    const invoiceType =
+      ivaCondition === "RESPONSABLE_INSCRIPTO" || ivaCondition === "MONOTRIBUTO"
+        ? "FACTURA_A"
+        : "FACTURA_B";
+    const cleanCuit = String(billing?.cuit || "").replace(/\D/g, "");
+    if (ivaCondition === "RESPONSABLE_INSCRIPTO" && cleanCuit.length !== 11) {
+      return res.status(400).json({ error: "Para Responsable Inscripto debés ingresar un CUIT válido de 11 dígitos." });
+    }
+
     const shippingCost = shipping && Number(shipping.cost) > 0 ? Number(shipping.cost) : 0;
     const grandTotal = total + shippingCost;
 
@@ -84,6 +94,10 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
         shippingAddress: shipping?.address || null,
         shippingCity: shipping?.city || null,
         shippingProvince: shipping?.province || null,
+        billingIvaCondition: ivaCondition,
+        billingInvoiceType: invoiceType,
+        billingName: billing?.name ? String(billing.name).trim() : null,
+        billingCuit: cleanCuit || null,
         items: { create: orderItemsData },
       },
       include: { items: true },
@@ -242,7 +256,7 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
 // POST /api/payments/checkout
 router.post("/checkout", optionalAuth, async (req, res, next) => {
   try {
-    const { items, buyerEmail, shipping } = req.body || {};
+    const { items, buyerEmail, shipping, billing } = req.body || {};
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: "El carrito está vacío" });
@@ -272,6 +286,16 @@ router.post("/checkout", optionalAuth, async (req, res, next) => {
       });
     }
 
+    const ivaCondition = billing?.ivaCondition || "CONSUMIDOR_FINAL";
+    const invoiceType =
+      ivaCondition === "RESPONSABLE_INSCRIPTO" || ivaCondition === "MONOTRIBUTO"
+        ? "FACTURA_A"
+        : "FACTURA_B";
+    const cleanCuit = String(billing?.cuit || "").replace(/\D/g, "");
+    if (ivaCondition === "RESPONSABLE_INSCRIPTO" && cleanCuit.length !== 11) {
+      return res.status(400).json({ error: "Para Responsable Inscripto debés ingresar un CUIT válido de 11 dígitos." });
+    }
+
     const shippingCost = shipping && Number(shipping.cost) > 0 ? Number(shipping.cost) : 0;
     const grandTotal = total + shippingCost;
 
@@ -290,6 +314,10 @@ router.post("/checkout", optionalAuth, async (req, res, next) => {
         shippingAddress: shipping?.address || null,
         shippingCity: shipping?.city || null,
         shippingProvince: shipping?.province || null,
+        billingIvaCondition: ivaCondition,
+        billingInvoiceType: invoiceType,
+        billingName: billing?.name ? String(billing.name).trim() : null,
+        billingCuit: cleanCuit || null,
         items: { create: orderItemsData },
       },
       include: { items: true },

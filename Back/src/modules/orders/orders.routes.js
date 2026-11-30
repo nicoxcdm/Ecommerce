@@ -1,5 +1,6 @@
 const express = require("express");
 const { prisma } = require("../../db/prisma");
+const { env } = require("../../config/env");
 const { requireAuth, requireEcommerceAdmin } = require("../../middlewares/auth");
 const { sendOrderStatusEmail } = require("../../utils/mailer");
 
@@ -82,6 +83,162 @@ router.patch("/:id/status", requireAuth, requireEcommerceAdmin, async (req, res,
     }
 
     res.json({ ok: true, order: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/orders/:id/cancel — Cliente cancela pedido pendiente o solicita devolución (Arrepentimiento)
+router.post("/:id/cancel", requireAuth, async (req, res, next) => {
+  try {
+    const orderId = Number(req.params.id);
+    if (Number.isNaN(orderId)) {
+      return res.status(400).json({ error: "ID de orden inválido" });
+    }
+
+    const order = await prisma.ecommerceOrder.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: "Pedido no encontrado" });
+    }
+
+    const isOwner = order.userId === req.user.id || order.buyerEmail === req.user.email;
+    if (!isOwner) {
+      return res.status(403).json({ error: "No tenés permiso sobre este pedido" });
+    }
+
+    if (order.status === "CANCELLED") {
+      return res.status(400).json({ error: "Este pedido ya está cancelado" });
+    }
+
+    if (order.status === "PENDING") {
+      const updated = await prisma.ecommerceOrder.update({
+        where: { id: orderId },
+        data: { status: "CANCELLED" },
+        include: { items: true },
+      });
+      if (updated.buyerEmail) {
+        await sendOrderStatusEmail(updated.buyerEmail, {
+          orderId: updated.id,
+          status: "CANCELLED",
+          total: updated.total,
+        });
+      }
+      return res.json({ ok: true, cancelled: true, order: updated, message: "Pedido cancelado correctamente." });
+    }
+
+    // Si ya está PAID: registrar solicitud de devolución (Botón de Arrepentimiento) y avisar a administración
+    const adminEmail = (process.env.SMTP_USER || "").trim();
+    if (adminEmail) {
+      await sendOrderStatusEmail(adminEmail, {
+        orderId: order.id,
+        status: `SOLICITUD DE DEVOLUCIÓN (${order.buyerEmail || "Cliente"})`,
+        total: order.total,
+        trackingCode: order.paywayPaymentId || order.mpPaymentId || null,
+        carrier: order.paymentProvider || "PAYWAY",
+      });
+    }
+
+    return res.json({
+      ok: true,
+      requested: true,
+      message:
+        "Recibimos tu solicitud de devolución / arrepentimiento. Administración procesará el reembolso a tu medio de pago y te avisaremos por correo.",
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/orders/:id/refund — Admin aprueba devolución automática (Payway / Mercado Pago) y repone stock
+router.post("/:id/refund", requireAuth, requireEcommerceAdmin, async (req, res, next) => {
+  try {
+    const orderId = Number(req.params.id);
+    if (Number.isNaN(orderId)) {
+      return res.status(400).json({ error: "ID de orden inválido" });
+    }
+
+    const order = await prisma.ecommerceOrder.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: "Pedido no encontrado" });
+    }
+    if (order.status !== "PAID") {
+      return res.status(400).json({ error: "Solo se pueden reembolsar pedidos en estado Pagado" });
+    }
+
+    let gatewayRefunded = false;
+
+    if (order.paymentProvider === "PAYWAY" && order.paywayPaymentId && env.paywayPrivateKey) {
+      const pwRes = await fetch(`${env.paywayBaseUrl}/payments/${order.paywayPaymentId}/refunds`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: env.paywayPrivateKey,
+        },
+        body: JSON.stringify({}),
+      });
+      if (!pwRes.ok) {
+        const errData = await pwRes.json().catch(() => ({}));
+        return res.status(400).json({
+          error: `Payway no pudo procesar la devolución: ${errData?.message || pwRes.status}`,
+        });
+      }
+      gatewayRefunded = true;
+    } else if (order.paymentProvider === "MERCADOPAGO" && order.mpPaymentId && env.mercadoPagoAccessToken) {
+      const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${order.mpPaymentId}/refunds`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${env.mercadoPagoAccessToken}`,
+        },
+        body: JSON.stringify({}),
+      });
+      if (!mpRes.ok) {
+        const errData = await mpRes.json().catch(() => ({}));
+        return res.status(400).json({
+          error: `Mercado Pago no pudo procesar la devolución: ${errData?.message || mpRes.status}`,
+        });
+      }
+      gatewayRefunded = true;
+    }
+
+    const updated = await prisma.ecommerceOrder.update({
+      where: { id: orderId },
+      data: { status: "CANCELLED" },
+      include: { items: true },
+    });
+
+    // Reponer stock automáticamente
+    for (const item of order.items) {
+      await prisma.ecommerceProduct.update({
+        where: { id: item.productId },
+        data: { stock: { increment: item.quantity } },
+      });
+    }
+
+    if (updated.buyerEmail) {
+      await sendOrderStatusEmail(updated.buyerEmail, {
+        orderId: updated.id,
+        status: "CANCELLED",
+        total: updated.total,
+      });
+    }
+
+    res.json({
+      ok: true,
+      gatewayRefunded,
+      order: updated,
+      message: gatewayRefunded
+        ? "Devolución aprobada en la pasarela, stock repuesto y cliente notificado."
+        : "Pedido cancelado, stock repuesto y cliente notificado (sin ID de pasarela para refund automático).",
+    });
   } catch (err) {
     next(err);
   }

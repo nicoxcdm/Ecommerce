@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Package, Truck, CheckCircle2, Clock, XCircle, Copy, Check, Save, Loader2 } from 'lucide-react'
+import { Package, Truck, CheckCircle2, Clock, XCircle, Copy, Check, Save, Loader2, RotateCcw } from 'lucide-react'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 
@@ -58,6 +58,49 @@ export default function MyOrdersPage() {
       }
     } catch (err) {
       alert(err.response?.data?.error || 'No se pudo actualizar el pedido')
+    } finally {
+      setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
+    }
+  }
+
+  async function handleClientCancel(order) {
+    const confirmText =
+      order.status === 'PENDING'
+        ? `¿Cancelar el pedido #${order.id}?`
+        : `¿Solicitar la cancelación y devolución del dinero del pedido #${order.id} (Botón de Arrepentimiento)?`
+    if (!window.confirm(confirmText)) return
+
+    setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: true } }))
+    try {
+      const res = await api.post(`/orders/${order.id}/cancel`)
+      alert(res.data?.message || 'Solicitud procesada.')
+      if (res.data?.order) {
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.data.order } : o)))
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'No se pudo procesar la solicitud')
+    } finally {
+      setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
+    }
+  }
+
+  async function handleAdminRefund(order) {
+    if (
+      !window.confirm(
+        `¿Devolver $${Number(order.total).toLocaleString('es-AR')} ARS del pedido #${order.id} vía ${order.paymentProvider || 'pasarela'} y reponer el stock?`,
+      )
+    ) {
+      return
+    }
+    setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: true } }))
+    try {
+      const res = await api.post(`/orders/${order.id}/refund`)
+      alert(res.data?.message || 'Devolución completada.')
+      if (res.data?.order) {
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.data.order } : o)))
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'Error al procesar la devolución')
     } finally {
       setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
     }
@@ -214,7 +257,24 @@ export default function MyOrdersPage() {
                   )}
                 </div>
 
-                {/* Panel rápido de Admin para cambiar estado / cargar tracking y avisar por mail */}
+                {/* Botón de Cancelación / Arrepentimiento para el cliente */}
+                {tab === 'my' && order.status !== 'CANCELLED' && (
+                  <div className="pt-2 border-t border-slate-100 dark:border-mz-darkBorder flex justify-end">
+                    <button
+                      type="button"
+                      disabled={draft.saving}
+                      onClick={() => handleClientCancel(order)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50 text-xs font-semibold transition-colors"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      {order.status === 'PENDING'
+                        ? 'Cancelar pedido'
+                        : 'Solicitar devolución (Arrepentimiento)'}
+                    </button>
+                  </div>
+                )}
+
+                {/* Panel rápido de Admin para cambiar estado / cargar tracking / devolver dinero */}
                 {isAdmin && tab === 'all' && (
                   <div className="pt-2 border-t border-slate-100 dark:border-mz-darkBorder flex flex-wrap items-center gap-2">
                     <select
@@ -246,6 +306,17 @@ export default function MyOrdersPage() {
                       {draft.saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                       Guardar y avisar
                     </button>
+                    {order.status === 'PAID' && (
+                      <button
+                        type="button"
+                        disabled={draft.saving}
+                        onClick={() => handleAdminRefund(order)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white text-xs font-semibold"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        Devolver dinero
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

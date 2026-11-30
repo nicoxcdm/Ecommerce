@@ -12,6 +12,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import CheckoutPage from './pages/CheckoutPage'
+import MyOrdersPage from './pages/MyOrdersPage'
 import api from './services/api'
 
 const FALLBACK_CATEGORIES = [
@@ -68,6 +69,7 @@ function AppContent() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/mis-pedidos" element={<MyOrdersPage />} />
         </Routes>
       </div>
 

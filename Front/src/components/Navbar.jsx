@@ -10,6 +10,7 @@ import {
   LogOut,
   ShieldCheck,
   LayoutGrid,
+  Package,
 } from 'lucide-react'
 import { useTheme } from '../context/ThemeContext'
 import { useAuth } from '../context/AuthContext'
@@ -186,6 +187,14 @@ export default function Navbar({
                       {isAdmin ? `${user.role} (Admin Tienda)` : 'Cliente'}
                     </span>
                   </div>
+                  <Link
+                    to="/mis-pedidos"
+                    onClick={() => setUserOpen(false)}
+                    className="w-full text-left px-4 py-2 text-sm text-mz-heading dark:text-mz-peachLight hover:bg-mz-cream dark:hover:bg-mz-darkSurface flex items-center gap-2"
+                  >
+                    <Package className="w-4 h-4 text-primary-600" />
+                    Mis Pedidos
+                  </Link>
                   <button
                     type="button"
                     onClick={() => {

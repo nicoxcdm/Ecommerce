@@ -20,6 +20,7 @@ const paymentsRoutes = require("./modules/payments/payments.routes");
 const assistantRoutes = require("./modules/assistant/assistant.routes");
 const uploadsRoutes = require("./modules/uploads/uploads.routes");
 const shippingRoutes = require("./modules/shipping/shipping.routes");
+const ordersRoutes = require("./modules/orders/orders.routes");
 
 const app = express();
 
@@ -131,6 +132,7 @@ app.use("/api/payments", checkoutLimiter, paymentsRoutes);
 app.use("/api/assistant", assistantLimiter, assistantRoutes);
 app.use("/api/uploads", uploadsRoutes);
 app.use("/api/shipping", shippingRoutes);
+app.use("/api/orders", ordersRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Ruta no encontrada" });

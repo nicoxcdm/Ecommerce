@@ -3,6 +3,7 @@ const { MercadoPagoConfig, Preference, Payment } = require("mercadopago");
 const { prisma } = require("../../db/prisma");
 const { env } = require("../../config/env");
 const { optionalAuth } = require("../../middlewares/auth");
+const { sendOrderStatusEmail } = require("../../utils/mailer");
 
 const router = express.Router();
 
@@ -256,12 +257,21 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
       },
     });
 
-    // Descontar stock automáticamente si el pago fue aprobado
+    // Descontar stock y enviar correo de confirmación si el pago fue aprobado
     if (isApproved) {
       for (const item of order.items) {
         await prisma.ecommerceProduct.update({
           where: { id: item.productId },
           data: { stock: { decrement: item.quantity } },
+        });
+      }
+      if (order.buyerEmail) {
+        await sendOrderStatusEmail(order.buyerEmail, {
+          orderId: order.id,
+          status: "PAID",
+          total: order.total,
+          trackingCode: order.trackingCode,
+          carrier: order.shippingCarrier,
         });
       }
     }
@@ -444,13 +454,40 @@ router.post("/webhook", async (req, res) => {
               ? "CANCELLED"
               : "PENDING";
 
-          await prisma.ecommerceOrder.update({
+          const existingOrder = await prisma.ecommerceOrder.findUnique({
             where: { id: orderId },
-            data: {
-              status: newStatus,
-              mpPaymentId: String(paymentId),
-            },
+            include: { items: true },
           });
+
+          if (existingOrder) {
+            await prisma.ecommerceOrder.update({
+              where: { id: orderId },
+              data: {
+                status: newStatus,
+                mpPaymentId: String(paymentId),
+              },
+            });
+
+            // Descontar stock una sola vez si pasa a PAID
+            if (newStatus === "PAID" && existingOrder.status !== "PAID") {
+              for (const item of existingOrder.items) {
+                await prisma.ecommerceProduct.update({
+                  where: { id: item.productId },
+                  data: { stock: { decrement: item.quantity } },
+                });
+              }
+            }
+
+            if (newStatus !== existingOrder.status && existingOrder.buyerEmail) {
+              await sendOrderStatusEmail(existingOrder.buyerEmail, {
+                orderId: existingOrder.id,
+                status: newStatus,
+                total: existingOrder.total,
+                trackingCode: existingOrder.trackingCode,
+                carrier: existingOrder.shippingCarrier,
+              });
+            }
+          }
         }
       }
     }

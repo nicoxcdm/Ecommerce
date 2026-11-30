@@ -99,4 +99,49 @@ async function sendTrackingEmail(email, orderId, trackingCode, carrier) {
   }
 }
 
-module.exports = { sendVerificationEmail, sendTrackingEmail };
+async function sendOrderStatusEmail(email, { orderId, status, total, trackingCode, carrier }) {
+  if (!email) return;
+  const statusLabels = {
+    PAID: "Pago aprobado",
+    PENDING: "Pendiente de pago",
+    CANCELLED: "Pedido cancelado",
+  };
+  const label = statusLabels[status] || status;
+  const subject = `Actualización de tu pedido #${orderId}: ${label} - Tienda MZ`;
+  const trackingHtml = trackingCode
+    ? `<p><strong>Código de seguimiento (${carrier || "Correo"}):</strong> <span style="font-size:16px;font-weight:bold;letter-spacing:1px;">${trackingCode}</span></p>`
+    : "";
+  const text = `Hola! Tu pedido #${orderId} cambió al estado: ${label}. Total: $${Number(total || 0).toLocaleString("es-AR")} ARS.${trackingCode ? ` Seguimiento: ${trackingCode}` : ""}`;
+  const html = `
+    <div style="font-family: sans-serif; padding: 20px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #ECDAD2; border-radius: 10px;">
+      <h2 style="color: #A86B5A;">Pedido #${orderId} — ${label}</h2>
+      <p>Te informamos que tu pedido en <strong>Tienda MZ</strong> ahora se encuentra en estado: <strong>${label}</strong>.</p>
+      <p><strong>Total:</strong> $${Number(total || 0).toLocaleString("es-AR")} ARS</p>
+      ${trackingHtml}
+      <p style="color: #6b7280; font-size: 12px; margin-top: 20px;">Podés consultar tus pedidos en cualquier momento desde "Mis Pedidos" en Tienda MZ.</p>
+    </div>
+  `;
+
+  if (process.env.GMAIL_SCRIPT_URL) {
+    try {
+      await fetch(process.env.GMAIL_SCRIPT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: email, subject, text, html, name: "Tienda MZ" }),
+      });
+      return;
+    } catch (err) {
+      console.error("Error enviando estado de pedido vía GMAIL_SCRIPT_URL:", err.message);
+    }
+  }
+
+  if (!transporter) return;
+  const from = process.env.SMTP_FROM || `"Tienda MZ" <${process.env.SMTP_USER}>`;
+  try {
+    await transporter.sendMail({ from, to: email, subject, text, html });
+  } catch (err) {
+    console.error("Error enviando estado de pedido SMTP:", err.message);
+  }
+}
+
+module.exports = { sendVerificationEmail, sendTrackingEmail, sendOrderStatusEmail };

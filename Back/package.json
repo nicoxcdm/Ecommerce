@@ -27,8 +27,10 @@
     "multer": "^2.5.0",
     "node-forge": "^1.4.4",
     "nodemailer": "^8.0.11",
+    "pdfkit": "^0.21.0",
     "pg": "^8.20.0",
     "prisma": "^6.16.1",
+    "qrcode": "^1.5.4",
     "zod": "^4.1.5"
   },
   "devDependencies": {

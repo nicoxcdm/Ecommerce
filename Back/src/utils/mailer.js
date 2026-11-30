@@ -144,4 +144,46 @@ async function sendOrderStatusEmail(email, { orderId, status, total, trackingCod
   }
 }
 
-module.exports = { sendVerificationEmail, sendTrackingEmail, sendOrderStatusEmail };
+async function sendInvoicePdfEmail(email, { fullNumber, total, cae }, pdfBuffer, filename) {
+  if (!email || !transporter) return;
+  const subject = `Tu Factura ${fullNumber} - Tienda MZ`;
+  const text = `¡Hola! Adjuntamos tu comprobante ${fullNumber} por $${Number(total || 0).toLocaleString("es-AR")} ARS.${cae ? ` CAE: ${cae}` : ""}`;
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #ECDAD2; border-radius: 12px; overflow: hidden; color: #2B1E1A;">
+      <div style="background-color: #ad9468; color: #ffffff; padding: 18px 24px;">
+        <h2 style="margin: 0; font-size: 19px;">Tienda MZ — Tu Factura Electrónica</h2>
+      </div>
+      <div style="padding: 22px 24px; background-color: #FBF7F4;">
+        <p style="margin-top: 0;">¡Gracias por tu compra! Adjuntamos tu comprobante en formato PDF:</p>
+        <div style="background: #ffffff; border: 1px solid #ECDAD2; border-radius: 8px; padding: 14px; margin: 14px 0; font-size: 14px;">
+          <p style="margin: 0 0 6px;"><strong>Comprobante:</strong> ${fullNumber}</p>
+          <p style="margin: 0 0 6px;"><strong>Total:</strong> $${Number(total || 0).toLocaleString("es-AR")} ARS</p>
+          ${cae ? `<p style="margin: 0;"><strong>CAE:</strong> ${cae}</p>` : ""}
+        </div>
+        <p style="font-size: 12px; color: #6b7280; margin-bottom: 0;">Marcela Zelaya Estética · Zuviría 381, Salta</p>
+      </div>
+    </div>
+  `;
+
+  const from = process.env.SMTP_FROM || `"Tienda MZ" <${process.env.SMTP_USER}>`;
+  try {
+    await transporter.sendMail({
+      from,
+      to: email,
+      subject,
+      text,
+      html,
+      attachments: [
+        {
+          filename: filename || "factura-mz.pdf",
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        },
+      ],
+    });
+  } catch (err) {
+    console.error("Error enviando factura PDF SMTP:", err.message);
+  }
+}
+
+module.exports = { sendVerificationEmail, sendTrackingEmail, sendOrderStatusEmail, sendInvoicePdfEmail };

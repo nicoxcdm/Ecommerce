@@ -2,7 +2,8 @@ const express = require("express");
 const { prisma } = require("../../db/prisma");
 const { env } = require("../../config/env");
 const { requireAuth, requireEcommerceAdmin } = require("../../middlewares/auth");
-const { sendOrderStatusEmail } = require("../../utils/mailer");
+const { sendOrderStatusEmail, sendInvoicePdfEmail } = require("../../utils/mailer");
+const { generateInvoicePdfBuffer, buildPdfFilename } = require("../../services/pdf.service");
 const {
   getCompanyConfig,
   formatFullNumber,
@@ -308,6 +309,45 @@ router.post("/:id/invoice", requireAuth, requireEcommerceAdmin, async (req, res,
       number: finalNumber,
       cae: afipRes.cae,
     });
+
+    // Generar PDF de la factura y enviarlo adjunto por correo al cliente
+    if (updated.buyerEmail) {
+      try {
+        const pdfInvoice = {
+          type,
+          pointOfSale: company.puntoVenta,
+          number: finalNumber,
+          fullNumber,
+          issueDate: invoiceInput.issueDate,
+          clientName: updated.billingName || "CONSUMIDOR FINAL",
+          clientCuit: updated.billingCuit || "",
+          clientIva: updated.billingIvaCondition || "CONSUMIDOR_FINAL",
+          clientAddress: updated.shippingAddress || "",
+          paymentMethod: updated.paymentProvider || "PAYWAY",
+          subtotal,
+          ivaAmount,
+          total,
+          cae: afipRes.cae,
+          caeDueDate: afipRes.caeDueDate,
+          items: (updated.items || []).map((it) => ({
+            description: it.productName,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            subtotal: it.unitPrice * it.quantity,
+          })),
+        };
+        const pdfBuffer = await generateInvoicePdfBuffer(pdfInvoice);
+        const filename = buildPdfFilename(pdfInvoice);
+        await sendInvoicePdfEmail(
+          updated.buyerEmail,
+          { fullNumber, total, cae: afipRes.cae },
+          pdfBuffer,
+          filename
+        );
+      } catch (pdfErr) {
+        console.warn("[INVOICE PDF] No se pudo enviar PDF por mail:", pdfErr.message);
+      }
+    }
 
     res.json({
       ok: true,

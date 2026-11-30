@@ -9,14 +9,56 @@ const { env } = require("../../config/env");
 
 const router = express.Router();
 
+// Detectar tipo real de imagen por magic bytes (no confiar solo en Content-Type o extensión)
+function detectImageSignature(buffer) {
+  if (!buffer || buffer.length < 12) return null;
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { ext: ".jpg", mime: "image/jpeg" };
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return { ext: ".png", mime: "image/png" };
+  }
+  // GIF: 47 49 46 38
+  if (
+    buffer[0] === 0x47 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x38
+  ) {
+    return { ext: ".gif", mime: "image/gif" };
+  }
+  // WEBP: RIFF....WEBP
+  if (
+    buffer[0] === 0x52 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x46 &&
+    buffer[8] === 0x57 &&
+    buffer[9] === 0x45 &&
+    buffer[10] === 0x42 &&
+    buffer[11] === 0x50
+  ) {
+    return { ext: ".webp", mime: "image/webp" };
+  }
+  return null;
+}
+
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 6 },
+  limits: { fileSize: 8 * 1024 * 1024, files: 6 },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype && file.mimetype.startsWith("image/")) {
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (file.mimetype && allowed.includes(file.mimetype.toLowerCase())) {
       cb(null, true);
     } else {
-      cb(new Error("Solo se permiten archivos de imagen (JPG, PNG, WEBP, etc.)"));
+      cb(new Error("Solo se permiten imágenes JPG, PNG, WEBP o GIF (sin SVG ni scripts)."));
     }
   },
 });
@@ -58,8 +100,14 @@ router.post(
       const urls = [];
 
       for (const file of files) {
-        const ext = (path.extname(file.originalname || ".jpg") || ".jpg").toLowerCase();
-        const uniqueName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
+        const detected = detectImageSignature(file.buffer);
+        if (!detected) {
+          return res.status(400).json({
+            error: "Archivo rechazado: el contenido real no corresponde a una imagen válida (JPG/PNG/WEBP/GIF).",
+          });
+        }
+
+        const uniqueName = `${Date.now()}-${crypto.randomBytes(12).toString("hex")}${detected.ext}`;
 
         if (r2) {
           const key = `ecommerce/products/${uniqueName}`;
@@ -68,7 +116,7 @@ router.post(
               Bucket: r2.bucket,
               Key: key,
               Body: file.buffer,
-              ContentType: file.mimetype || "image/jpeg",
+              ContentType: detected.mime,
             })
           );
           urls.push(`${r2.publicUrl}/${key}`);

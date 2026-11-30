@@ -6,6 +6,31 @@ const { optionalAuth } = require("../../middlewares/auth");
 
 const router = express.Router();
 
+// Recalcular costo de envío 100% en el servidor (nunca confiar en shipping.cost del frontend)
+function computeServerShippingCost(shipping, totalWeightGrams) {
+  const method = String(shipping?.method || "retiro_local");
+  if (method === "retiro_local") return 0;
+
+  const cp = Number(String(shipping?.postalCode || "").replace(/\D/g, ""));
+  if (!cp || cp < 1000 || cp > 9999) return 0;
+
+  const extraKg = Math.max(0, Math.ceil((totalWeightGrams - 1000) / 1000));
+  const weightSurcharge = extraKg * 1200;
+
+  let sucursalBase = 6200;
+  let domicilioBase = 8900;
+  if (cp >= 1000 && cp <= 1999) {
+    sucursalBase = 4500;
+    domicilioBase = 6500;
+  } else if (cp >= 6000 && cp <= 9999) {
+    sucursalBase = 7800;
+    domicilioBase = 10900;
+  }
+
+  if (method.includes("sucursal")) return sucursalBase + weightSurcharge;
+  return domicilioBase + weightSurcharge;
+}
+
 // ============================================================
 // PAYWAY (Decidir / Prisma Medios de Pago - Acreditación BBVA)
 // ============================================================
@@ -76,7 +101,11 @@ router.post("/payway/checkout", optionalAuth, async (req, res, next) => {
       return res.status(400).json({ error: "Para Responsable Inscripto debés ingresar un CUIT válido de 11 dígitos." });
     }
 
-    const shippingCost = shipping && Number(shipping.cost) > 0 ? Number(shipping.cost) : 0;
+    const totalWeightGrams = orderItemsData.reduce((sum, it) => {
+      const prod = productMap.get(it.productId);
+      return sum + (prod?.weightGrams || 500) * it.quantity;
+    }, 0);
+    const shippingCost = computeServerShippingCost(shipping, totalWeightGrams);
     const grandTotal = total + shippingCost;
 
     const order = await prisma.ecommerceOrder.create({
@@ -296,7 +325,11 @@ router.post("/checkout", optionalAuth, async (req, res, next) => {
       return res.status(400).json({ error: "Para Responsable Inscripto debés ingresar un CUIT válido de 11 dígitos." });
     }
 
-    const shippingCost = shipping && Number(shipping.cost) > 0 ? Number(shipping.cost) : 0;
+    const totalWeightGrams = orderItemsData.reduce((sum, it) => {
+      const prod = productMap.get(it.productId);
+      return sum + (prod?.weightGrams || 500) * it.quantity;
+    }, 0);
+    const shippingCost = computeServerShippingCost(shipping, totalWeightGrams);
     const grandTotal = total + shippingCost;
 
     const order = await prisma.ecommerceOrder.create({

@@ -8,7 +8,40 @@ const { signToken, signRefreshToken } = require("../../utils/jwt");
 const { sendVerificationEmail } = require("../../utils/mailer");
 const { requireAuth, isEcommerceAdmin } = require("../../middlewares/auth");
 
+const { env } = require("../../config/env");
+
 const router = express.Router();
+
+// Protección contra fuerza bruta por correo (5 intentos fallidos -> bloqueo 15 min)
+const loginAttempts = new Map();
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+function checkLockout(email) {
+  const rec = loginAttempts.get(email);
+  if (!rec) return null;
+  if (rec.lockedUntil && Date.now() < rec.lockedUntil) {
+    const mins = Math.ceil((rec.lockedUntil - Date.now()) / 60000);
+    return `Cuenta bloqueada temporalmente por demasiados intentos fallidos. Probá en ${mins} minuto(s).`;
+  }
+  if (rec.lockedUntil && Date.now() >= rec.lockedUntil) {
+    loginAttempts.delete(email);
+  }
+  return null;
+}
+
+function recordFailedLogin(email) {
+  const rec = loginAttempts.get(email) || { count: 0, lockedUntil: null };
+  rec.count += 1;
+  if (rec.count >= MAX_FAILED_ATTEMPTS) {
+    rec.lockedUntil = Date.now() + LOCKOUT_MS;
+  }
+  loginAttempts.set(email, rec);
+}
+
+function clearFailedLogin(email) {
+  loginAttempts.delete(email);
+}
 
 function hashCode(raw) {
   return crypto.createHash("sha256").update(String(raw)).digest("hex");
@@ -136,15 +169,24 @@ router.post("/login", async (req, res, next) => {
     }
 
     const normalizedEmail = String(email).trim().toLowerCase();
+    const lockMsg = checkLockout(normalizedEmail);
+    if (lockMsg) {
+      return res.status(429).json({ error: lockMsg });
+    }
+
     const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
     if (!user) {
+      recordFailedLogin(normalizedEmail);
       return res.status(401).json({ error: "Credenciales inválidas" });
     }
 
     const ok = await verifyPassword(password, user.passwordHash);
     if (!ok) {
+      recordFailedLogin(normalizedEmail);
       return res.status(401).json({ error: "Credenciales inválidas" });
     }
+
+    clearFailedLogin(normalizedEmail);
 
     if (!user.emailVerified) {
       return res.status(403).json({
@@ -182,8 +224,9 @@ router.post("/forgot-password", async (req, res, next) => {
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const jwtSecret = process.env.JWT_SECRET || "change-me-please";
-    const wrappedToken = jwt.sign({ codeHash: hashCode(code) }, jwtSecret, { expiresIn: "15m" });
+    const wrappedToken = jwt.sign({ codeHash: hashCode(code), purpose: "reset" }, env.jwtSecret, {
+      expiresIn: "1h",
+    });
 
     await prisma.user.update({
       where: { id: user.id },
@@ -216,16 +259,15 @@ router.post("/reset-password", async (req, res, next) => {
     }
 
     const hashedInput = hashCode(String(code).trim());
-    const jwtSecret = process.env.JWT_SECRET || "change-me-please";
 
     if (user.verificationCode !== hashedInput) {
       try {
-        const decoded = jwt.verify(user.verificationCode, jwtSecret);
+        const decoded = jwt.verify(user.verificationCode, env.jwtSecret);
         if (decoded.codeHash !== hashedInput) {
           return res.status(400).json({ error: "Código inválido" });
         }
       } catch {
-        return res.status(400).json({ error: "El código es inválido o ha expirado (15 min)" });
+        return res.status(400).json({ error: "El código es inválido o ha expirado (1 hora)" });
       }
     }
 

@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext'
 import { CartProvider } from './context/CartContext'
 import Navbar from './components/Navbar'
 import CartDrawer from './components/CartDrawer'
+import HelpAssistantWidget from './components/HelpAssistantWidget'
 import HomePage from './pages/HomePage'
 import ProductDetailPage from './pages/ProductDetailPage'
 import LoginPage from './pages/LoginPage'
@@ -71,6 +72,7 @@ function AppContent() {
       </div>
 
       <CartDrawer />
+      <HelpAssistantWidget />
     </div>
   )
 }

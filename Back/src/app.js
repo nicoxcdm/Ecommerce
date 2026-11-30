@@ -10,6 +10,7 @@ const categoriesRoutes = require("./modules/categories/categories.routes");
 const laboratoriesRoutes = require("./modules/laboratories/laboratories.routes");
 const productsRoutes = require("./modules/products/products.routes");
 const paymentsRoutes = require("./modules/payments/payments.routes");
+const assistantRoutes = require("./modules/assistant/assistant.routes");
 
 const app = express();
 
@@ -44,6 +45,7 @@ app.use("/api/categories", categoriesRoutes);
 app.use("/api/laboratories", laboratoriesRoutes);
 app.use("/api/products", productsRoutes);
 app.use("/api/payments", paymentsRoutes);
+app.use("/api/assistant", assistantRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Ruta no encontrada" });

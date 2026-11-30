@@ -5,32 +5,85 @@ const { sendTrackingEmail } = require("../../utils/mailer");
 
 const router = express.Router();
 
-function estimateByPostalCode(postalCode, totalWeightGrams) {
+function getAndreaniConfig() {
+  const user = (process.env.ANDREANI_USER || "").trim();
+  const pass = (process.env.ANDREANI_PASS || "").trim();
+  const clientNumber = (process.env.ANDREANI_CLIENT_NUMBER || "").trim();
+  const contractDomicilio = (process.env.ANDREANI_CONTRACT_DOMICILIO || "").trim();
+  const contractSucursal = (process.env.ANDREANI_CONTRACT_SUCURSAL || "").trim();
+  const envMode = (process.env.ANDREANI_ENV || "sandbox").trim();
+  const baseUrl =
+    envMode === "production" ? "https://apis.andreani.com" : "https://apisqa.andreani.com";
+
+  if (!user || !pass || !clientNumber || (!contractDomicilio && !contractSucursal)) {
+    return null;
+  }
+
+  return { user, pass, clientNumber, contractDomicilio, contractSucursal, baseUrl };
+}
+
+async function getAndreaniToken(cfg) {
+  const basic = Buffer.from(`${cfg.user}:${cfg.pass}`).toString("base64");
+  const res = await fetch(`${cfg.baseUrl}/login`, {
+    method: "GET",
+    headers: { Authorization: `Basic ${basic}` },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!res.ok) {
+    throw new Error(`Andreani login falló (${res.status})`);
+  }
+  const token = res.headers.get("x-authorization-token");
+  if (!token) {
+    throw new Error("Andreani no devolvió x-authorization-token");
+  }
+  return token;
+}
+
+async function quoteAndreaniTarifa(cfg, token, { postalCode, contract, kilos }) {
+  const params = new URLSearchParams({
+    cpDestino: String(postalCode),
+    contrato: String(contract),
+    cliente: String(cfg.clientNumber),
+    "bultos[0][kilos]": String(Math.max(0.1, Number(kilos.toFixed(2)))),
+    "bultos[0][volumen]": "1000",
+  });
+
+  const res = await fetch(`${cfg.baseUrl}/v1/tarifas?${params.toString()}`, {
+    method: "GET",
+    headers: { "x-authorization-token": token },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  const totalConIva = Number(data?.tarifaConIva?.total);
+  if (Number.isNaN(totalConIva) || totalConIva <= 0) return null;
+  return Math.round(totalConIva);
+}
+
+function estimateFallbackByPostalCode(postalCode, totalWeightGrams) {
   const cp = Number(String(postalCode).replace(/\D/g, ""));
   const extraKg = Math.max(0, Math.ceil((totalWeightGrams - 1000) / 1000));
   const weightSurcharge = extraKg * 1200;
 
-  let zone = "interior";
   let sucursalBase = 6200;
   let domicilioBase = 8900;
   let etaSucursal = "3 a 6 días hábiles";
   let etaDomicilio = "4 a 7 días hábiles";
 
   if (cp >= 1000 && cp <= 1999) {
-    zone = "amba";
     sucursalBase = 4500;
     domicilioBase = 6500;
     etaSucursal = "2 a 4 días hábiles";
     etaDomicilio = "2 a 5 días hábiles";
   } else if (cp >= 6000 && cp <= 9999) {
-    zone = "patagonia_norte";
     sucursalBase = 7800;
     domicilioBase = 10900;
     etaSucursal = "5 a 8 días hábiles";
     etaDomicilio = "5 a 9 días hábiles";
   }
 
-  const options = [
+  return [
     {
       id: "retiro_local",
       carrier: "Retiro por local (Marcela Zelaya)",
@@ -41,26 +94,24 @@ function estimateByPostalCode(postalCode, totalWeightGrams) {
       requiresAddress: false,
     },
     {
-      id: "correo_sucursal",
-      carrier: "Andreani / OCA",
-      title: "Envío a sucursal de correo",
-      description: "Retirás en la sucursal más cercana a tu código postal con tu DNI.",
+      id: "andreani_sucursal",
+      carrier: "Andreani",
+      title: "Andreani a sucursal",
+      description: "Retirás en la sucursal Andreani más cercana a tu código postal con tu DNI.",
       eta: etaSucursal,
       cost: sucursalBase + weightSurcharge,
       requiresAddress: true,
     },
     {
-      id: "correo_domicilio",
-      carrier: "Andreani / OCA",
-      title: "Envío a domicilio",
+      id: "andreani_domicilio",
+      carrier: "Andreani",
+      title: "Andreani a domicilio",
       description: "Entrega en la puerta de tu domicilio con código de seguimiento.",
       eta: etaDomicilio,
       cost: domicilioBase + weightSurcharge,
       requiresAddress: true,
     },
   ];
-
-  return options;
 }
 
 // POST /api/shipping/quote
@@ -69,8 +120,10 @@ router.post("/quote", async (req, res, next) => {
     const { postalCode, items = [] } = req.body || {};
     const cleanCp = String(postalCode || "").replace(/\D/g, "");
 
-    if (!cleanCp || cleanCp.length < 4 || cleanCp.length > 4) {
-      return res.status(400).json({ error: "Ingresá un código postal argentino válido de 4 dígitos (ej: 1425)." });
+    if (!cleanCp || cleanCp.length !== 4) {
+      return res
+        .status(400)
+        .json({ error: "Ingresá un código postal argentino válido de 4 dígitos (ej: 1425)." });
     }
 
     let totalWeightGrams = 500;
@@ -82,13 +135,77 @@ router.post("/quote", async (req, res, next) => {
       });
       const weightMap = new Map(dbProducts.map((p) => [p.id, p.weightGrams || 500]));
       totalWeightGrams = items.reduce(
-        (sum, i) => sum + (weightMap.get(Number(i.productId)) || 500) * Math.max(1, Number(i.quantity || 1)),
+        (sum, i) =>
+          sum + (weightMap.get(Number(i.productId)) || 500) * Math.max(1, Number(i.quantity || 1)),
         0
       );
     }
 
-    const options = estimateByPostalCode(cleanCp, totalWeightGrams);
-    res.json({ postalCode: cleanCp, totalWeightGrams, options });
+    const andreani = getAndreaniConfig();
+    if (andreani) {
+      try {
+        const token = await getAndreaniToken(andreani);
+        const kilos = totalWeightGrams / 1000;
+        const options = [
+          {
+            id: "retiro_local",
+            carrier: "Retiro por local (Marcela Zelaya)",
+            title: "Retiro en sucursal",
+            description: "Sin costo. Te avisamos por correo cuando tu pedido esté listo.",
+            eta: "Listo en 24 hs hábiles",
+            cost: 0,
+            requiresAddress: false,
+          },
+        ];
+
+        if (andreani.contractSucursal) {
+          const costSuc = await quoteAndreaniTarifa(andreani, token, {
+            postalCode: cleanCp,
+            contract: andreani.contractSucursal,
+            kilos,
+          });
+          if (costSuc) {
+            options.push({
+              id: "andreani_sucursal",
+              carrier: "Andreani",
+              title: "Andreani a sucursal",
+              description: "Retirás en la sucursal Andreani más cercana con tu DNI.",
+              eta: "3 a 6 días hábiles",
+              cost: costSuc,
+              requiresAddress: true,
+            });
+          }
+        }
+
+        if (andreani.contractDomicilio) {
+          const costDom = await quoteAndreaniTarifa(andreani, token, {
+            postalCode: cleanCp,
+            contract: andreani.contractDomicilio,
+            kilos,
+          });
+          if (costDom) {
+            options.push({
+              id: "andreani_domicilio",
+              carrier: "Andreani",
+              title: "Andreani a domicilio",
+              description: "Entrega en la puerta de tu domicilio con código de seguimiento.",
+              eta: "3 a 6 días hábiles",
+              cost: costDom,
+              requiresAddress: true,
+            });
+          }
+        }
+
+        if (options.length > 1) {
+          return res.json({ postalCode: cleanCp, totalWeightGrams, provider: "andreani", options });
+        }
+      } catch (err) {
+        console.warn("[ANDREANI] Error cotizando en vivo, usando estimado:", err.message);
+      }
+    }
+
+    const options = estimateFallbackByPostalCode(cleanCp, totalWeightGrams);
+    res.json({ postalCode: cleanCp, totalWeightGrams, provider: "estimated", options });
   } catch (err) {
     next(err);
   }
@@ -120,7 +237,7 @@ router.patch("/orders/:id/tracking", requireAuth, requireEcommerceAdmin, async (
         updated.buyerEmail,
         updated.id,
         updated.trackingCode,
-        updated.shippingCarrier || "Correo"
+        updated.shippingCarrier || "Andreani"
       );
     }
 

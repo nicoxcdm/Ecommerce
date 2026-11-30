@@ -94,18 +94,18 @@ function estimateFallbackByPostalCode(postalCode, totalWeightGrams) {
       requiresAddress: false,
     },
     {
-      id: "andreani_sucursal",
-      carrier: "Andreani",
-      title: "Andreani a sucursal",
-      description: "Retirás en la sucursal Andreani más cercana a tu código postal con tu DNI.",
+      id: "correo_argentino_sucursal",
+      carrier: "Correo Argentino",
+      title: "Correo Argentino a sucursal",
+      description: "Retirás en la sucursal de Correo Argentino más cercana a tu código postal con tu DNI.",
       eta: etaSucursal,
       cost: sucursalBase + weightSurcharge,
       requiresAddress: true,
     },
     {
-      id: "andreani_domicilio",
-      carrier: "Andreani",
-      title: "Andreani a domicilio",
+      id: "correo_argentino_domicilio",
+      carrier: "Correo Argentino",
+      title: "Correo Argentino a domicilio",
       description: "Entrega en la puerta de tu domicilio con código de seguimiento.",
       eta: etaDomicilio,
       cost: domicilioBase + weightSurcharge,
@@ -237,7 +237,7 @@ router.patch("/orders/:id/tracking", requireAuth, requireEcommerceAdmin, async (
         updated.buyerEmail,
         updated.id,
         updated.trackingCode,
-        updated.shippingCarrier || "Andreani"
+        updated.shippingCarrier || "Correo Argentino"
       );
     }
 

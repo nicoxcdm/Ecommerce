@@ -25,6 +25,7 @@
     "mercadopago": "^2.8.0",
     "morgan": "^1.10.1",
     "multer": "^2.5.0",
+    "node-forge": "^1.4.4",
     "nodemailer": "^8.0.11",
     "pg": "^8.20.0",
     "prisma": "^6.16.1",

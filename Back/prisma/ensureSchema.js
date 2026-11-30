@@ -20,6 +20,10 @@ async function ensureEcommerceColumns() {
     `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "billingInvoiceType" TEXT NOT NULL DEFAULT 'FACTURA_B'`,
     `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "billingName" TEXT`,
     `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "billingCuit" TEXT`,
+    `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "invoiceFullNumber" TEXT`,
+    `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "invoiceCae" TEXT`,
+    `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "invoiceCaeDueDate" TEXT`,
+    `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "invoiceAfipStatus" TEXT`,
   ];
 
   for (const sql of statements) {

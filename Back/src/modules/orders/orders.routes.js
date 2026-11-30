@@ -3,6 +3,12 @@ const { prisma } = require("../../db/prisma");
 const { env } = require("../../config/env");
 const { requireAuth, requireEcommerceAdmin } = require("../../middlewares/auth");
 const { sendOrderStatusEmail } = require("../../utils/mailer");
+const {
+  getCompanyConfig,
+  formatFullNumber,
+  authorizeInvoice,
+  buildAfipQrUrl,
+} = require("../../services/afip.service");
 
 const router = express.Router();
 
@@ -238,6 +244,82 @@ router.post("/:id/refund", requireAuth, requireEcommerceAdmin, async (req, res, 
       message: gatewayRefunded
         ? "Devolución aprobada en la pasarela, stock repuesto y cliente notificado."
         : "Pedido cancelado, stock repuesto y cliente notificado (sin ID de pasarela para refund automático).",
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/orders/:id/invoice — Emitir Factura electrónica AFIP / ARCA (WSAA + WSFEv1)
+router.post("/:id/invoice", requireAuth, requireEcommerceAdmin, async (req, res, next) => {
+  try {
+    const orderId = Number(req.params.id);
+    if (Number.isNaN(orderId)) {
+      return res.status(400).json({ error: "ID de orden inválido" });
+    }
+
+    const order = await prisma.ecommerceOrder.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+
+    if (!order) {
+      return res.status(404).json({ error: "Pedido no encontrado" });
+    }
+    if (order.invoiceCae) {
+      return res.status(400).json({ error: `Este pedido ya fue facturado (${order.invoiceFullNumber})` });
+    }
+
+    const company = getCompanyConfig();
+    const type = order.billingInvoiceType || "FACTURA_B";
+    const total = Number(order.total || 0);
+    const subtotal = Number((total / 1.21).toFixed(2));
+    const ivaAmount = Number((total - subtotal).toFixed(2));
+
+    const invoiceInput = {
+      type,
+      pointOfSale: company.puntoVenta,
+      number: order.id,
+      issueDate: new Date(),
+      clientCuit: order.billingCuit || "0",
+      clientIva: order.billingIvaCondition || "CONSUMIDOR_FINAL",
+      subtotal,
+      ivaAmount,
+      total,
+    };
+
+    const afipRes = await authorizeInvoice(invoiceInput);
+    const finalNumber = afipRes.afipNumber || order.id;
+    const fullNumber = formatFullNumber(type, company.puntoVenta, finalNumber);
+
+    const updated = await prisma.ecommerceOrder.update({
+      where: { id: orderId },
+      data: {
+        invoiceFullNumber: fullNumber,
+        invoiceCae: afipRes.cae || null,
+        invoiceCaeDueDate: afipRes.caeDueDate || null,
+        invoiceAfipStatus: afipRes.status || null,
+      },
+      include: { items: true },
+    });
+
+    const qrUrl = buildAfipQrUrl({
+      ...invoiceInput,
+      number: finalNumber,
+      cae: afipRes.cae,
+    });
+
+    res.json({
+      ok: true,
+      order: updated,
+      afip: {
+        status: afipRes.status,
+        fullNumber,
+        cae: afipRes.cae,
+        caeDueDate: afipRes.caeDueDate,
+        qrUrl,
+        error: afipRes.error || null,
+      },
     });
   } catch (err) {
     next(err);

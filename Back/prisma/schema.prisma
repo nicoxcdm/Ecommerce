@@ -492,6 +492,10 @@ model EcommerceOrder {
   billingInvoiceType  String              @default("FACTURA_B")
   billingName         String?
   billingCuit         String?
+  invoiceFullNumber   String?
+  invoiceCae          String?
+  invoiceCaeDueDate   String?
+  invoiceAfipStatus   String?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
 

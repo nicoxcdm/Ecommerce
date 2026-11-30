@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Package, Truck, CheckCircle2, Clock, XCircle, Copy, Check, Save, Loader2, RotateCcw } from 'lucide-react'
+import { Package, Truck, CheckCircle2, Clock, XCircle, Copy, Check, Save, Loader2, RotateCcw, FileText } from 'lucide-react'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 
@@ -63,6 +63,26 @@ export default function MyOrdersPage() {
     }
   }
 
+  async function handleAdminInvoice(order) {
+    if (!window.confirm(`¿Emitir ${order.billingInvoiceType === 'FACTURA_A' ? 'Factura A' : 'Factura B'} en AFIP/ARCA para el pedido #${order.id}?`)) {
+      return
+    }
+    setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: true } }))
+    try {
+      const res = await api.post(`/orders/${order.id}/invoice`)
+      if (res.data?.order) {
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.data.order } : o)))
+      }
+      alert(
+        `Comprobante emitido: ${res.data?.afip?.fullNumber || ''}\nCAE: ${res.data?.afip?.cae || 'N/A'} (${res.data?.afip?.status || ''})`,
+      )
+    } catch (err) {
+      alert(err.response?.data?.error || 'Error al emitir factura en AFIP/ARCA')
+    } finally {
+      setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
+    }
+  }
+
   async function handleClientCancel(order) {
     const confirmText =
       order.status === 'PENDING'
@@ -79,6 +99,26 @@ export default function MyOrdersPage() {
       }
     } catch (err) {
       alert(err.response?.data?.error || 'No se pudo procesar la solicitud')
+    } finally {
+      setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
+    }
+  }
+
+  async function handleAdminInvoice(order) {
+    if (!window.confirm(`¿Emitir ${order.billingInvoiceType === 'FACTURA_A' ? 'Factura A' : 'Factura B'} en AFIP/ARCA para el pedido #${order.id}?`)) {
+      return
+    }
+    setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: true } }))
+    try {
+      const res = await api.post(`/orders/${order.id}/invoice`)
+      if (res.data?.order) {
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.data.order } : o)))
+      }
+      alert(
+        `Comprobante emitido: ${res.data?.afip?.fullNumber || ''}\nCAE: ${res.data?.afip?.cae || 'N/A'} (${res.data?.afip?.status || ''})`,
+      )
+    } catch (err) {
+      alert(err.response?.data?.error || 'Error al emitir factura en AFIP/ARCA')
     } finally {
       setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
     }
@@ -101,6 +141,26 @@ export default function MyOrdersPage() {
       }
     } catch (err) {
       alert(err.response?.data?.error || 'Error al procesar la devolución')
+    } finally {
+      setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
+    }
+  }
+
+  async function handleAdminInvoice(order) {
+    if (!window.confirm(`¿Emitir ${order.billingInvoiceType === 'FACTURA_A' ? 'Factura A' : 'Factura B'} en AFIP/ARCA para el pedido #${order.id}?`)) {
+      return
+    }
+    setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: true } }))
+    try {
+      const res = await api.post(`/orders/${order.id}/invoice`)
+      if (res.data?.order) {
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? { ...o, ...res.data.order } : o)))
+      }
+      alert(
+        `Comprobante emitido: ${res.data?.afip?.fullNumber || ''}\nCAE: ${res.data?.afip?.cae || 'N/A'} (${res.data?.afip?.status || ''})`,
+      )
+    } catch (err) {
+      alert(err.response?.data?.error || 'Error al emitir factura en AFIP/ARCA')
     } finally {
       setEditing((prev) => ({ ...prev, [order.id]: { ...prev[order.id], saving: false } }))
     }
@@ -193,6 +253,11 @@ export default function MyOrdersPage() {
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {new Date(order.createdAt).toLocaleString('es-AR')} · {order.paymentProvider || 'PAYWAY'} ·{' '}
                       {order.billingInvoiceType === 'FACTURA_A' ? 'Factura A' : 'Factura B'}
+                      {order.invoiceCae && (
+                        <span className="ml-2 font-semibold text-emerald-700 dark:text-emerald-400">
+                          · {order.invoiceFullNumber} (CAE: {order.invoiceCae})
+                        </span>
+                      )}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -306,6 +371,17 @@ export default function MyOrdersPage() {
                       {draft.saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                       Guardar y avisar
                     </button>
+                    {order.status === 'PAID' && !order.invoiceCae && (
+                      <button
+                        type="button"
+                        disabled={draft.saving}
+                        onClick={() => handleAdminInvoice(order)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        Facturar AFIP
+                      </button>
+                    )}
                     {order.status === 'PAID' && (
                       <button
                         type="button"

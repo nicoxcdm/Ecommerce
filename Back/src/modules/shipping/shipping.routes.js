@@ -60,18 +60,6 @@ function estimateByPostalCode(postalCode, totalWeightGrams) {
     },
   ];
 
-  if (zone === "amba") {
-    options.push({
-      id: "moto_express",
-      carrier: "Mensajería Express AMBA",
-      title: "Envío rápido en moto (CABA / GBA)",
-      description: "Entrega prioritaria en el día o siguiente hábil.",
-      eta: "24 a 48 hs hábiles",
-      cost: 7900 + Math.round(weightSurcharge * 0.5),
-      requiresAddress: true,
-    });
-  }
-
   return options;
 }
 

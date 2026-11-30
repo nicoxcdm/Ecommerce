@@ -1,4 +1,5 @@
 const express = require("express");
+const path = require("path");
 const cors = require("cors");
 const helmet = require("helmet");
 const morgan = require("morgan");
@@ -11,10 +12,11 @@ const laboratoriesRoutes = require("./modules/laboratories/laboratories.routes")
 const productsRoutes = require("./modules/products/products.routes");
 const paymentsRoutes = require("./modules/payments/payments.routes");
 const assistantRoutes = require("./modules/assistant/assistant.routes");
+const uploadsRoutes = require("./modules/uploads/uploads.routes");
 
 const app = express();
 
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(
   cors({
     origin(origin, callback) {
@@ -40,12 +42,15 @@ app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "ecommerce-mz-back" });
 });
 
+app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+
 app.use("/api/auth", authRoutes);
 app.use("/api/categories", categoriesRoutes);
 app.use("/api/laboratories", laboratoriesRoutes);
 app.use("/api/products", productsRoutes);
 app.use("/api/payments", paymentsRoutes);
 app.use("/api/assistant", assistantRoutes);
+app.use("/api/uploads", uploadsRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ error: "Ruta no encontrada" });

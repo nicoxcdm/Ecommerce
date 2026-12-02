@@ -1,9 +1,8 @@
 const { app } = require("./app");
 const { env } = require("./config/env");
-const { prisma } = require("./config/prisma");
 const { ensureEcommerceSchema } = require("../prisma/ensureSchema");
 
-ensureEcommerceSchema(prisma).catch((err) => {
+ensureEcommerceSchema().catch((err) => {
   console.error("[E-Commerce MZ Back] Error verificando esquema inicial:", err.message);
 });
 

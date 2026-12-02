@@ -58,20 +58,15 @@ export default function Navbar({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         {/* Izquierda: Logo + Desplegable de Categorías */}
         <div className="flex items-center gap-3 shrink-0">
-          <Link to="/" className="flex items-center gap-2.5">
-            <span className="inline-flex items-center justify-center rounded-lg bg-white/95 dark:bg-mz-darkSurface px-2 py-1 shadow-sm border border-white/60 dark:border-mz-darkBorder">
-              <img
-                src="/assets/logo-mz.png"
-                alt="Marcela Zelaya"
-                className="h-8 w-auto object-contain"
-                onError={(e) => {
-                  e.currentTarget.style.display = 'none'
-                }}
-              />
-            </span>
-            <span className="hidden sm:inline font-bold text-white dark:text-mz-peachLight tracking-tight">
-              Tienda Marcela Zelaya
-            </span>
+          <Link to="/" className="flex items-center">
+            <img
+              src="/assets/logo-mz-blanco.png"
+              alt="Tienda Marcela Zelaya"
+              className="h-11 sm:h-12 w-auto object-contain"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none'
+              }}
+            />
           </Link>
 
           <div className="relative" ref={catRef}>

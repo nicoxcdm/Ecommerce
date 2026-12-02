@@ -62,7 +62,7 @@ const FAQ_CATEGORIES = [
     questions: [
       {
         q: '¿Puedo entrar con mi cuenta de Plataforma MZ?',
-        a: '¡Sí! La Tienda MZ comparte la misma base de usuarios que Plataforma MZ. Podés iniciar sesión directamente con el mismo correo y contraseña.',
+        a: '¡Sí! La Tienda Marcela Zelaya comparte la misma base de usuarios que Plataforma MZ. Podés iniciar sesión directamente con el mismo correo y contraseña.',
         keywords: ['plataforma', 'misma cuenta', 'usuario', 'iniciar sesion', 'login'],
       },
       {
@@ -131,7 +131,7 @@ function findLocalFaqMatch(text) {
 const WELCOME_MSG = {
   id: 'welcome',
   role: 'assistant',
-  text: '¡Hola! Soy el asistente de Tienda MZ. Elegí un tema de abajo o escribime tu consulta.',
+  text: '¡Hola! Soy el asistente de Tienda Marcela Zelaya. Elegí un tema de abajo o escribime tu consulta.',
 }
 
 export default function HelpAssistantWidget() {
@@ -234,7 +234,7 @@ export default function HelpAssistantWidget() {
             <div className="flex items-center gap-2">
               <MessageCircleQuestion className="h-5 w-5 shrink-0" />
               <div>
-                <p className="text-sm font-bold leading-tight">Ayuda Tienda MZ</p>
+                <p className="text-sm font-bold leading-tight">Ayuda Tienda Marcela Zelaya</p>
                 <p className="text-[11px] opacity-85">Preguntas frecuentes y asistente</p>
               </div>
             </div>

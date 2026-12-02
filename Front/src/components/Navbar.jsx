@@ -68,7 +68,7 @@ export default function Navbar({
               }}
             />
             <span className="hidden sm:inline font-bold text-white dark:text-mz-peachLight tracking-tight">
-              Tienda MZ
+              Tienda Marcela Zelaya
             </span>
           </Link>
 

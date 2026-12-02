@@ -19,7 +19,7 @@ async function sendVerificationEmail(email, code) {
   const text = `Tu código de verificación es: ${code}`;
   const html = `
     <div style="font-family: sans-serif; padding: 20px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px;">
-      <h2 style="color: #2563eb;">¡Te damos la bienvenida a la Tienda MZ!</h2>
+      <h2 style="color: #2563eb;">¡Te damos la bienvenida a la Tienda Marcela Zelaya!</h2>
       <p>Gracias por registrarte en el E-Commerce de Marcela Zelaya. Tu cuenta también es válida para la Plataforma.</p>
       <p>Tu código de verificación de 6 dígitos es:</p>
       <div style="background-color: #f3f4f6; padding: 15px; font-size: 24px; font-weight: bold; text-align: center; border-radius: 8px; letter-spacing: 4px; display: inline-block; min-width: 150px; margin: 10px 0; color: #1f2937;">
@@ -63,7 +63,7 @@ async function sendVerificationEmail(email, code) {
 }
 
 async function sendTrackingEmail(email, orderId, trackingCode, carrier) {
-  const subject = `Tu pedido #${orderId} ya tiene código de seguimiento - Tienda MZ`;
+  const subject = `Tu pedido #${orderId} ya tiene código de seguimiento - Tienda Marcela Zelaya`;
   const text = `¡Hola! Tu pedido #${orderId} fue despachado por ${carrier}. Código de seguimiento: ${trackingCode}`;
   const html = `
     <div style="font-family: sans-serif; padding: 20px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 8px;">
@@ -73,7 +73,7 @@ async function sendTrackingEmail(email, orderId, trackingCode, carrier) {
       <div style="background-color: #FBF7F4; padding: 14px 20px; font-size: 20px; font-weight: bold; text-align: center; border-radius: 8px; letter-spacing: 2px; border: 1px solid #ECDAD2; margin: 12px 0; color: #2B1E1A;">
         ${trackingCode}
       </div>
-      <p style="color: #6b7280; font-size: 12px; margin-top: 20px;">Gracias por comprar en Tienda MZ - Marcela Zelaya Estética.</p>
+      <p style="color: #6b7280; font-size: 12px; margin-top: 20px;">Gracias por comprar en Tienda Marcela Zelaya - Marcela Zelaya Estética.</p>
     </div>
   `;
 
@@ -82,7 +82,7 @@ async function sendTrackingEmail(email, orderId, trackingCode, carrier) {
       await fetch(process.env.GMAIL_SCRIPT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: email, subject, text, html, name: "Tienda MZ" }),
+        body: JSON.stringify({ to: email, subject, text, html, name: "Tienda Marcela Zelaya" }),
       });
       return;
     } catch (err) {
@@ -91,7 +91,7 @@ async function sendTrackingEmail(email, orderId, trackingCode, carrier) {
   }
 
   if (!transporter) return;
-  const from = process.env.SMTP_FROM_TIENDA || "Tienda MZ <no-reply-tienda@marcelazelaya.com>";
+  const from = process.env.SMTP_FROM_TIENDA || "Tienda Marcela Zelaya <no-reply-tienda@marcelazelaya.com>";
   try {
     await transporter.sendMail({ from, to: email, subject, text, html });
   } catch (err) {
@@ -107,7 +107,7 @@ async function sendOrderStatusEmail(email, { orderId, status, total, trackingCod
     CANCELLED: "Pedido cancelado",
   };
   const label = statusLabels[status] || status;
-  const subject = `Actualización de tu pedido #${orderId}: ${label} - Tienda MZ`;
+  const subject = `Actualización de tu pedido #${orderId}: ${label} - Tienda Marcela Zelaya`;
   const trackingHtml = trackingCode
     ? `<p><strong>Código de seguimiento (${carrier || "Correo"}):</strong> <span style="font-size:16px;font-weight:bold;letter-spacing:1px;">${trackingCode}</span></p>`
     : "";
@@ -115,10 +115,10 @@ async function sendOrderStatusEmail(email, { orderId, status, total, trackingCod
   const html = `
     <div style="font-family: sans-serif; padding: 20px; color: #333; max-width: 600px; margin: 0 auto; border: 1px solid #ECDAD2; border-radius: 10px;">
       <h2 style="color: #A86B5A;">Pedido #${orderId} — ${label}</h2>
-      <p>Te informamos que tu pedido en <strong>Tienda MZ</strong> ahora se encuentra en estado: <strong>${label}</strong>.</p>
+      <p>Te informamos que tu pedido en <strong>Tienda Marcela Zelaya</strong> ahora se encuentra en estado: <strong>${label}</strong>.</p>
       <p><strong>Total:</strong> $${Number(total || 0).toLocaleString("es-AR")} ARS</p>
       ${trackingHtml}
-      <p style="color: #6b7280; font-size: 12px; margin-top: 20px;">Podés consultar tus pedidos en cualquier momento desde "Mis Pedidos" en Tienda MZ.</p>
+      <p style="color: #6b7280; font-size: 12px; margin-top: 20px;">Podés consultar tus pedidos en cualquier momento desde "Mis Pedidos" en Tienda Marcela Zelaya.</p>
     </div>
   `;
 
@@ -127,7 +127,7 @@ async function sendOrderStatusEmail(email, { orderId, status, total, trackingCod
       await fetch(process.env.GMAIL_SCRIPT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: email, subject, text, html, name: "Tienda MZ" }),
+        body: JSON.stringify({ to: email, subject, text, html, name: "Tienda Marcela Zelaya" }),
       });
       return;
     } catch (err) {
@@ -136,7 +136,7 @@ async function sendOrderStatusEmail(email, { orderId, status, total, trackingCod
   }
 
   if (!transporter) return;
-  const from = process.env.SMTP_FROM_TIENDA || "Tienda MZ <no-reply-tienda@marcelazelaya.com>";
+  const from = process.env.SMTP_FROM_TIENDA || "Tienda Marcela Zelaya <no-reply-tienda@marcelazelaya.com>";
   try {
     await transporter.sendMail({ from, to: email, subject, text, html });
   } catch (err) {
@@ -146,12 +146,12 @@ async function sendOrderStatusEmail(email, { orderId, status, total, trackingCod
 
 async function sendInvoicePdfEmail(email, { fullNumber, total, cae }, pdfBuffer, filename) {
   if (!email || !transporter) return;
-  const subject = `Tu Factura ${fullNumber} - Tienda MZ`;
+  const subject = `Factura Electrónica - Tienda Marcela Zelaya`;
   const text = `¡Hola! Adjuntamos tu comprobante ${fullNumber} por $${Number(total || 0).toLocaleString("es-AR")} ARS.${cae ? ` CAE: ${cae}` : ""}`;
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #ECDAD2; border-radius: 12px; overflow: hidden; color: #2B1E1A;">
       <div style="background-color: #ad9468; color: #ffffff; padding: 18px 24px;">
-        <h2 style="margin: 0; font-size: 19px;">Tienda MZ — Tu Factura Electrónica</h2>
+        <h2 style="margin: 0; font-size: 19px;">Factura Electrónica - Tienda Marcela Zelaya</h2>
       </div>
       <div style="padding: 22px 24px; background-color: #FBF7F4;">
         <p style="margin-top: 0;">¡Gracias por tu compra! Adjuntamos tu comprobante en formato PDF:</p>
@@ -165,7 +165,7 @@ async function sendInvoicePdfEmail(email, { fullNumber, total, cae }, pdfBuffer,
     </div>
   `;
 
-  const from = process.env.SMTP_FROM_TIENDA || "Tienda MZ <no-reply-tienda@marcelazelaya.com>";
+  const from = process.env.SMTP_FROM_TIENDA || "Tienda Marcela Zelaya <no-reply-tienda@marcelazelaya.com>";
   try {
     await transporter.sendMail({
       from,

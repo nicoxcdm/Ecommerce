@@ -77,6 +77,9 @@ app.use((_req, res, next) => {
 const allowedOrigins = new Set(
   [
     env.frontendOrigin,
+    "https://marcelazelaya.com",
+    "https://www.marcelazelaya.com",
+    "https://tienda.marcelazelaya.com",
     "https://ecommercemz.vercel.app",
     "https://ecommerce-nu-cyan-29.vercel.app",
     ...(env.nodeEnv !== "production"

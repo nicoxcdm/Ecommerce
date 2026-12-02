@@ -54,7 +54,7 @@ async function sendVerificationEmail(email, code) {
     return;
   }
 
-  const from = process.env.SMTP_FROM || `"Escuela MZ" <${process.env.SMTP_USER}>`;
+  const from = process.env.SMTP_FROM_AUTH || "Marcela Zelaya <no-reply@marcelazelaya.com>";
   try {
     await transporter.sendMail({ from, to: email, subject, text, html });
   } catch (err) {
@@ -91,7 +91,7 @@ async function sendTrackingEmail(email, orderId, trackingCode, carrier) {
   }
 
   if (!transporter) return;
-  const from = process.env.SMTP_FROM || `"Tienda MZ" <${process.env.SMTP_USER}>`;
+  const from = process.env.SMTP_FROM_TIENDA || "Tienda MZ <no-reply-tienda@marcelazelaya.com>";
   try {
     await transporter.sendMail({ from, to: email, subject, text, html });
   } catch (err) {
@@ -136,7 +136,7 @@ async function sendOrderStatusEmail(email, { orderId, status, total, trackingCod
   }
 
   if (!transporter) return;
-  const from = process.env.SMTP_FROM || `"Tienda MZ" <${process.env.SMTP_USER}>`;
+  const from = process.env.SMTP_FROM_TIENDA || "Tienda MZ <no-reply-tienda@marcelazelaya.com>";
   try {
     await transporter.sendMail({ from, to: email, subject, text, html });
   } catch (err) {
@@ -165,7 +165,7 @@ async function sendInvoicePdfEmail(email, { fullNumber, total, cae }, pdfBuffer,
     </div>
   `;
 
-  const from = process.env.SMTP_FROM || `"Tienda MZ" <${process.env.SMTP_USER}>`;
+  const from = process.env.SMTP_FROM_TIENDA || "Tienda MZ <no-reply-tienda@marcelazelaya.com>";
   try {
     await transporter.sendMail({
       from,

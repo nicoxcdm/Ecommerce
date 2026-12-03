@@ -1,19 +1,41 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { X, Plus, Upload, Trash2, Loader2 } from 'lucide-react'
 import api from '../services/api'
 
 export default function AddProductModal({ isOpen, onClose, categories = [], onCreated }) {
   const [name, setName] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [laboratorioId, setLaboratorioId] = useState('')
+  const [laboratories, setLaboratories] = useState([])
   const [price, setPrice] = useState('')
   const [listPrice, setListPrice] = useState('')
+  const [ivaRate, setIvaRate] = useState('21')
   const [description, setDescription] = useState('')
   const [selectedFiles, setSelectedFiles] = useState([]) // [{ file, previewUrl }]
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const fileInputRef = useRef(null)
 
+  useEffect(() => {
+    if (!isOpen) return
+    api
+      .get('/laboratories')
+      .then((res) => setLaboratories(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setLaboratories([]))
+  }, [isOpen])
+
   if (!isOpen) return null
+
+  const selectedCategory = categories.find((c) => String(c.id) === String(categoryId))
+  const isCosmeticos =
+    selectedCategory &&
+    (selectedCategory.slug === 'cosmeticos' ||
+      String(selectedCategory.name || '').toLowerCase().includes('cosm'))
+
+  const numericPrice = Number(price)
+  const numericIva = Number(ivaRate) || 0
+  const priceWithoutTax =
+    numericPrice > 0 ? Math.round(numericPrice / (1 + numericIva / 100)) : 0
 
   function handleFileChange(e) {
     const files = Array.from(e.target.files || [])
@@ -60,8 +82,10 @@ export default function AddProductModal({ isOpen, onClose, categories = [], onCr
       const res = await api.post('/products', {
         name,
         categoryId: categoryId || null,
+        laboratorioId: isCosmeticos && laboratorioId ? Number(laboratorioId) : null,
         price: Number(price),
         listPrice: listPrice ? Number(listPrice) : null,
+        ivaRate: Number(ivaRate),
         description,
         imageUrl,
         images: extraImages,
@@ -70,8 +94,10 @@ export default function AddProductModal({ isOpen, onClose, categories = [], onCr
       selectedFiles.forEach((item) => URL.revokeObjectURL(item.previewUrl))
       setName('')
       setCategoryId('')
+      setLaboratorioId('')
       setPrice('')
       setListPrice('')
+      setIvaRate('21')
       setDescription('')
       setSelectedFiles([])
       if (onCreated) onCreated(res.data)
@@ -155,13 +181,43 @@ export default function AddProductModal({ isOpen, onClose, categories = [], onCr
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Alícuota de IVA
+              </label>
+              <select
+                value={ivaRate}
+                onChange={(e) => setIvaRate(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-600"
+              >
+                <option value="21">IVA 21% (General)</option>
+                <option value="10.5">IVA 10,5% (Reducido)</option>
+                <option value="0">0% (Exento)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Precio sin impuestos nacionales
+              </label>
+              <div className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-100/80 dark:bg-mz-darkSurface/60 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                {priceWithoutTax > 0
+                  ? `$${priceWithoutTax.toLocaleString('es-AR')} ARS`
+                  : 'Se calcula automáticamente'}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
               Categoría
             </label>
             <select
               value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
+              onChange={(e) => {
+                setCategoryId(e.target.value)
+                setLaboratorioId('')
+              }}
               className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-600"
             >
               <option value="">Sin categoría</option>
@@ -172,6 +228,26 @@ export default function AddProductModal({ isOpen, onClose, categories = [], onCr
               ))}
             </select>
           </div>
+
+          {isCosmeticos && (
+            <div>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Laboratorio
+              </label>
+              <select
+                value={laboratorioId}
+                onChange={(e) => setLaboratorioId(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-600"
+              >
+                <option value="">Seleccioná un laboratorio</option>
+                {laboratories.map((lab) => (
+                  <option key={lab.id} value={lab.id}>
+                    {lab.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">

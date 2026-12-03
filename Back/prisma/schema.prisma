@@ -428,6 +428,7 @@ model EcommerceProduct {
   description   String
   price         Float
   listPrice     Float?
+  ivaRate       Float                @default(21)
   imageUrl      String
   images        String[]             @default([])
   stock         Int                  @default(10)

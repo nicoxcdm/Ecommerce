@@ -114,6 +114,7 @@ async function ensureEcommerceSchema(externalPrisma) {
       `CREATE INDEX IF NOT EXISTS "EcommerceOrderItem_orderId_idx" ON "EcommerceOrderItem"("orderId")`,
 
       `ALTER TABLE "EcommerceProduct" ADD COLUMN IF NOT EXISTS "weightGrams" INTEGER NOT NULL DEFAULT 500`,
+      `ALTER TABLE "EcommerceProduct" ADD COLUMN IF NOT EXISTS "ivaRate" DOUBLE PRECISION NOT NULL DEFAULT 21`,
       `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "paymentProvider" TEXT NOT NULL DEFAULT 'PAYWAY'`,
       `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "paywayPaymentId" TEXT`,
       `ALTER TABLE "EcommerceOrder" ADD COLUMN IF NOT EXISTS "shippingMethod" TEXT`,
@@ -153,6 +154,22 @@ async function ensureEcommerceSchema(externalPrisma) {
         name,
         slug,
         description
+      );
+    }
+
+    const defaultLabs = [
+      ["MIRA DROR", "mira-dror"],
+      ["BUSTOS", "bustos"],
+      ["GENERICO", "generico"],
+      ["MORO", "moro"],
+      ["ESPECIFICOS", "especificos"],
+    ];
+
+    for (const [name, slug] of defaultLabs) {
+      await prisma.$executeRawUnsafe(
+        `INSERT INTO "EcommerceLaboratory" ("name", "slug") VALUES ($1, $2) ON CONFLICT ("slug") DO NOTHING`,
+        name,
+        slug
       );
     }
 

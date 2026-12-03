@@ -141,6 +141,17 @@ app.use((_req, res) => {
   res.status(404).json({ error: "Ruta no encontrada" });
 });
 
+const { ensureEcommerceSchema } = require("../prisma/ensureSchema");
+
+app.use((err, req, res, next) => {
+  if (err && err.code === "P2021") {
+    ensureEcommerceSchema().catch((e) =>
+      console.error("[AUTO-HEAL] Error recreando tablas E-Commerce:", e.message)
+    );
+  }
+  next(err);
+});
+
 app.use(errorHandler);
 
 module.exports = { app };

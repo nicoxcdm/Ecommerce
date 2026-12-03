@@ -1,5 +1,43 @@
 const fs = require('fs');
+const https = require('https');
 const forge = require('node-forge');
+
+// Helper HTTPS compatible con OpenSSL 3 / Node 20+ para servidores AFIP (DH key legacy)
+function afipSoapPost(url, soapAction, xml) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = https.request(
+      {
+        hostname: u.hostname,
+        port: u.port || 443,
+        path: u.pathname + u.search,
+        method: 'POST',
+        ciphers: 'DEFAULT@SECLEVEL=1',
+        headers: {
+          'Content-Type': 'text/xml; charset=utf-8',
+          SOAPAction: soapAction,
+          'Content-Length': Buffer.byteLength(xml, 'utf8'),
+        },
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk;
+        });
+        res.on('end', () => {
+          resolve({
+            ok: res.statusCode >= 200 && res.statusCode < 300,
+            status: res.statusCode,
+            text: async () => data,
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.write(xml);
+    req.end();
+  });
+}
 
 // Servicio AFIP / ARCA real (WSAA + WSFEv1) + Generador de QR oficial RG 4892/2020
 const FISCAL_TYPES = {
@@ -156,14 +194,7 @@ async function getWsaaTicket(env, certs) {
 </soapenv:Envelope>`;
 
   const url = ENDPOINTS[env]?.wsaa || ENDPOINTS.homologacion.wsaa;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/xml; charset=utf-8',
-      SOAPAction: '""',
-    },
-    body: soapBody,
-  });
+  const resp = await afipSoapPost(url, '""', soapBody);
 
   const text = await resp.text();
   if (!resp.ok) {
@@ -208,14 +239,7 @@ async function getLastAuthorizedNumber(env, ta, cuit, ptoVta, cbteTipo) {
 </soapenv:Envelope>`;
 
   const url = ENDPOINTS[env]?.wsfe || ENDPOINTS.homologacion.wsfe;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/xml; charset=utf-8',
-      SOAPAction: '"http://ar.gov.afip.dif.FEV1/FECompUltimoAutorizado"',
-    },
-    body: soapBody,
-  });
+  const resp = await afipSoapPost(url, '"http://ar.gov.afip.dif.FEV1/FECompUltimoAutorizado"', soapBody);
 
   const text = await resp.text();
   const nro = extractXmlTag(text, 'CbteNro');
@@ -312,14 +336,7 @@ async function requestRealCae(env, ta, company, invoice) {
 </soapenv:Envelope>`;
 
   const url = ENDPOINTS[env]?.wsfe || ENDPOINTS.homologacion.wsfe;
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'text/xml; charset=utf-8',
-      SOAPAction: '"http://ar.gov.afip.dif.FEV1/FECAESolicitar"',
-    },
-    body: soapBody,
-  });
+  const resp = await afipSoapPost(url, '"http://ar.gov.afip.dif.FEV1/FECAESolicitar"', soapBody);
 
   const text = await resp.text();
   const resultado = extractXmlTag(text, 'Resultado');

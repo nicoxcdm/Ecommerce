@@ -221,11 +221,17 @@ export default function AddProductModal({ isOpen, onClose, categories = [], onCr
               className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-600"
             >
               <option value="">Sin categoría</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
+              {categories
+                .filter(
+                  (cat) =>
+                    cat.slug !== 'laboratorios' &&
+                    String(cat.name || '').toLowerCase() !== 'laboratorios'
+                )
+                .map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
             </select>
           </div>
 

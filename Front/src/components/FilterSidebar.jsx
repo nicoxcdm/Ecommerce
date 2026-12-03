@@ -4,6 +4,9 @@ export default function FilterSidebar({
   categories = [],
   selectedCategory,
   onSelectCategory,
+  laboratories = [],
+  selectedLab = 'all',
+  onSelectLab,
   minPrice,
   maxPrice,
   onMinPriceChange,
@@ -63,14 +66,46 @@ export default function FilterSidebar({
             <option value="all" className="text-black bg-white dark:text-white dark:bg-mz-darkSurface">
               Todas
             </option>
-            {categories.map((cat) => (
+            {categories
+              .filter(
+                (cat) =>
+                  cat.slug !== 'laboratorios' &&
+                  String(cat.name || '').toLowerCase() !== 'laboratorios'
+              )
+              .map((cat) => (
+                <option
+                  key={cat.id}
+                  value={String(cat.id)}
+                  className="text-black bg-white dark:text-white dark:bg-mz-darkSurface"
+                >
+                  {cat.name}
+                  {typeof cat.productCount === 'number' ? ` (${cat.productCount})` : ''}
+                </option>
+              ))}
+          </select>
+        </div>
+
+        {/* Laboratorios */}
+        <div className="mb-5">
+          <label className="block text-xs font-bold uppercase tracking-wider text-white dark:text-mz-peachLight mb-2">
+            Laboratorios
+          </label>
+          <select
+            value={selectedLab}
+            onChange={(e) => onSelectLab && onSelectLab(e.target.value)}
+            className="w-full rounded-lg border border-[#967e55] dark:border-mz-darkBorder bg-white dark:bg-mz-darkSurface px-3 py-2 text-sm font-bold text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-600"
+          >
+            <option value="all" className="text-black bg-white dark:text-white dark:bg-mz-darkSurface">
+              Todos
+            </option>
+            {laboratories.map((lab) => (
               <option
-                key={cat.id}
-                value={String(cat.id)}
+                key={lab.id}
+                value={String(lab.id)}
                 className="text-black bg-white dark:text-white dark:bg-mz-darkSurface"
               >
-                {cat.name}
-                {typeof cat.productCount === 'number' ? ` (${cat.productCount})` : ''}
+                {lab.name}
+                {typeof lab.productCount === 'number' ? ` (${lab.productCount})` : ''}
               </option>
             ))}
           </select>

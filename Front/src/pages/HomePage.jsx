@@ -17,6 +17,8 @@ export default function HomePage({
   const { addItem } = useCart()
 
   const [products, setProducts] = useState([])
+  const [laboratories, setLaboratories] = useState([])
+  const [selectedLab, setSelectedLab] = useState('all')
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
   const [minPrice, setMinPrice] = useState('')
@@ -25,12 +27,20 @@ export default function HomePage({
   const [sortBy, setSortBy] = useState('newest')
   const [addModalOpen, setAddModalOpen] = useState(false)
 
+  useEffect(() => {
+    api
+      .get('/laboratories')
+      .then((res) => setLaboratories(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setLaboratories([]))
+  }, [])
+
   const fetchProducts = useCallback(async () => {
     setLoading(true)
     try {
       const params = {}
       if (searchQuery) params.search = searchQuery
       if (selectedCategory && selectedCategory !== 'all') params.category = selectedCategory
+      if (selectedLab && selectedLab !== 'all') params.laboratorio_id = selectedLab
       if (minPrice) params.minPrice = minPrice
       if (maxPrice) params.maxPrice = maxPrice
       if (onSaleOnly) params.onSale = 'true'
@@ -44,7 +54,7 @@ export default function HomePage({
     } finally {
       setLoading(false)
     }
-  }, [searchQuery, selectedCategory, minPrice, maxPrice, onSaleOnly, sortBy])
+  }, [searchQuery, selectedCategory, selectedLab, minPrice, maxPrice, onSaleOnly, sortBy])
 
   useEffect(() => {
     const timer = setTimeout(fetchProducts, 200)
@@ -53,6 +63,7 @@ export default function HomePage({
 
   function handleResetFilters() {
     onSelectCategory('all')
+    setSelectedLab('all')
     onSearchChange('')
     setMinPrice('')
     setMaxPrice('')
@@ -80,6 +91,9 @@ export default function HomePage({
           categories={categories}
           selectedCategory={selectedCategory}
           onSelectCategory={onSelectCategory}
+          laboratories={laboratories}
+          selectedLab={selectedLab}
+          onSelectLab={setSelectedLab}
           minPrice={minPrice}
           maxPrice={maxPrice}
           onMinPriceChange={setMinPrice}

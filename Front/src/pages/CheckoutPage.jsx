@@ -24,10 +24,40 @@ const STEPS = [
   { id: 4, label: 'Revisión', icon: ListChecks },
 ]
 
+const PROVINCIAS_ARG = [
+  'Buenos Aires',
+  'Ciudad Autónoma de Buenos Aires',
+  'Catamarca',
+  'Chaco',
+  'Chubut',
+  'Córdoba',
+  'Corrientes',
+  'Entre Ríos',
+  'Formosa',
+  'Jujuy',
+  'La Pampa',
+  'La Rioja',
+  'Mendoza',
+  'Misiones',
+  'Neuquén',
+  'Río Negro',
+  'Salta',
+  'San Juan',
+  'San Luis',
+  'Santa Cruz',
+  'Santa Fe',
+  'Santiago del Estero',
+  'Tierra del Fuego',
+  'Tucumán',
+]
+
+// Tope vigente ARCA para identificación obligatoria de Consumidor Final
+const ARCA_CF_ID_LIMIT = 344488
+
 const IVA_CONDITIONS = [
   { value: 'CONSUMIDOR_FINAL', label: 'Consumidor Final', suggestedType: 'FACTURA_B' },
-  { value: 'MONOTRIBUTO', label: 'Responsable Monotributo', suggestedType: 'FACTURA_A' },
-  { value: 'RESPONSABLE_INSCRIPTO', label: 'Responsable Inscripto (Empresa / RI)', suggestedType: 'FACTURA_A' },
+  { value: 'MONOTRIBUTO', label: 'Monotributista', suggestedType: 'FACTURA_A' },
+  { value: 'RESPONSABLE_INSCRIPTO', label: 'Responsable Inscripto', suggestedType: 'FACTURA_A' },
   { value: 'EXENTO', label: 'IVA Sujeto Exento', suggestedType: 'FACTURA_B' },
 ]
 
@@ -44,6 +74,20 @@ function formatCuitInput(raw) {
   if (digits.length <= 2) return digits
   if (digits.length <= 10) return `${digits.slice(0, 2)}-${digits.slice(2)}`
   return `${digits.slice(0, 2)}-${digits.slice(2, 10)}-${digits.slice(10)}`
+}
+
+// Validación oficial de CUIT/CUIL argentino (módulo 11)
+function isValidCuit(raw) {
+  const digits = String(raw || '').replace(/\D/g, '')
+  if (digits.length !== 11) return false
+  const mult = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]
+  let sum = 0
+  for (let i = 0; i < 10; i++) {
+    sum += Number(digits[i]) * mult[i]
+  }
+  const mod = 11 - (sum % 11)
+  const verifier = mod === 11 ? 0 : mod === 10 ? 9 : mod
+  return verifier === Number(digits[10])
 }
 
 const DEFAULT_PICKUP = {
@@ -75,22 +119,36 @@ export default function CheckoutPage() {
   const [shippingError, setShippingError] = useState('')
   const [shippingOptions, setShippingOptions] = useState([DEFAULT_PICKUP])
   const [selectedShipping, setSelectedShipping] = useState(DEFAULT_PICKUP)
-  const [shippingAddress, setShippingAddress] = useState('')
-  const [shippingCity, setShippingCity] = useState('')
-  const [shippingProvince, setShippingProvince] = useState('')
 
-  // Datos de Facturación
+  // Dirección separada: Calle, Altura, Piso/Depto, Provincia y Ciudad
+  const [shippingStreet, setShippingStreet] = useState('')
+  const [shippingNumber, setShippingNumber] = useState('')
+  const [shippingFloorApt, setShippingFloorApt] = useState('')
+  const [shippingProvince, setShippingProvince] = useState('')
+  const [shippingCity, setShippingCity] = useState('')
+  const [citiesList, setCitiesList] = useState([])
+  const [loadingCities, setLoadingCities] = useState(false)
+
+  // Datos de Facturación (Consumidor Final preseleccionado por defecto)
   const [billingIva, setBillingIva] = useState('CONSUMIDOR_FINAL')
   const [billingName, setBillingName] = useState(user?.name || '')
   const [billingCuit, setBillingCuit] = useState('')
+  const [billingDni, setBillingDni] = useState('')
+  const [billingFiscalAddress, setBillingFiscalAddress] = useState('')
+  const [sameAsShipping, setSameAsShipping] = useState(false)
   const [buyerEmail, setBuyerEmail] = useState(user?.email || '')
 
   const activeIvaRule = IVA_CONDITIONS.find((c) => c.value === billingIva) || IVA_CONDITIONS[0]
   const invoiceType = activeIvaRule.suggestedType
-  const requiresCuit = billingIva === 'RESPONSABLE_INSCRIPTO' || billingIva === 'MONOTRIBUTO'
+  const requiresCuit =
+    billingIva === 'RESPONSABLE_INSCRIPTO' ||
+    billingIva === 'MONOTRIBUTO' ||
+    billingIva === 'EXENTO'
+  const requiresFiscalAddress = invoiceType === 'FACTURA_A'
 
   const shippingCost = Number(selectedShipping?.cost || 0)
   const grandTotal = subtotal + shippingCost
+  const cfRequiresDni = billingIva === 'CONSUMIDOR_FINAL' && grandTotal >= ARCA_CF_ID_LIMIT
 
   // Datos de tarjeta (Payway)
   const [cardNumber, setCardNumber] = useState('')
@@ -114,6 +172,58 @@ export default function CheckoutPage() {
     if (user?.name && !billingName) setBillingName(user.name)
   }, [user])
 
+  // Cargar ciudades/localidades oficiales de Argentina al cambiar provincia
+  useEffect(() => {
+    if (!shippingProvince) {
+      setCitiesList([])
+      setShippingCity('')
+      return
+    }
+    let cancelled = false
+    setLoadingCities(true)
+    setShippingCity('')
+    fetch(
+      `https://apis.datos.gob.ar/georef/api/localidades?provincia=${encodeURIComponent(shippingProvince)}&campos=nombre&max=500`
+    )
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return
+        const names = Array.from(
+          new Set((data?.localidades || []).map((l) => l.nombre).filter(Boolean))
+        ).sort((a, b) => a.localeCompare(b, 'es'))
+        setCitiesList(names)
+      })
+      .catch(() => {
+        if (!cancelled) setCitiesList([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCities(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [shippingProvince])
+
+  function getComposedShippingAddress() {
+    const parts = [shippingStreet.trim(), shippingNumber.trim()].filter(Boolean).join(' ')
+    return shippingFloorApt.trim() ? `${parts} (${shippingFloorApt.trim()})` : parts
+  }
+
+  // Sincronizar domicilio fiscal si tilda "Usar la misma dirección del envío"
+  useEffect(() => {
+    if (sameAsShipping) {
+      const fullAddr = [
+        getComposedShippingAddress(),
+        shippingCity.trim(),
+        shippingProvince.trim(),
+        postalCode.trim() ? `CP ${postalCode.trim()}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ')
+      if (fullAddr) setBillingFiscalAddress(fullAddr)
+    }
+  }, [sameAsShipping, shippingStreet, shippingNumber, shippingFloorApt, shippingCity, shippingProvince, postalCode])
+
   async function handleQuoteShipping(e) {
     e.preventDefault()
     setShippingError('')
@@ -135,12 +245,13 @@ export default function CheckoutPage() {
   }
 
   function buildShippingPayload() {
+    const composedAddress = getComposedShippingAddress()
     return {
       method: selectedShipping?.id || 'retiro_local',
       carrier: selectedShipping?.carrier || DEFAULT_PICKUP.carrier,
       cost: shippingCost,
       postalCode: postalCode.trim() || null,
-      address: selectedShipping?.requiresAddress ? shippingAddress.trim() : null,
+      address: selectedShipping?.requiresAddress ? composedAddress : null,
       city: selectedShipping?.requiresAddress ? shippingCity.trim() : null,
       province: selectedShipping?.requiresAddress ? shippingProvince.trim() : null,
     }
@@ -151,32 +262,45 @@ export default function CheckoutPage() {
       ivaCondition: billingIva,
       invoiceType,
       name: billingName.trim() || user?.name || 'CONSUMIDOR FINAL',
-      cuit: requiresCuit ? billingCuit.replace(/\D/g, '') : null,
+      cuit: requiresCuit
+        ? billingCuit.replace(/\D/g, '')
+        : billingDni.replace(/\D/g, '') || null,
+      fiscalAddress: requiresFiscalAddress ? billingFiscalAddress.trim() : null,
     }
   }
 
   function validateStep1() {
     if (selectedShipping?.requiresAddress) {
       if (!postalCode.trim()) return 'Ingresá tu código postal para el envío.'
-      if (!shippingAddress.trim() || !shippingCity.trim()) {
-        return 'Completá tu dirección y ciudad para el envío antes de continuar.'
+      if (!shippingStreet.trim() || !shippingNumber.trim()) {
+        return 'Completá la calle y la altura para el envío.'
       }
+      if (!shippingProvince) return 'Seleccioná una provincia.'
+      if (!shippingCity.trim()) return 'Seleccioná o ingresá tu ciudad/localidad.'
     }
     return null
   }
 
   function validateBilling() {
-    if (billingIva === 'RESPONSABLE_INSCRIPTO') {
+    if (requiresCuit) {
       const digits = billingCuit.replace(/\D/g, '')
-      if (digits.length !== 11) {
-        return 'Para Responsable Inscripto debés ingresar un CUIT válido de 11 dígitos.'
+      if (digits.length !== 11 || !isValidCuit(digits)) {
+        return 'Debés ingresar un CUIT válido de 11 dígitos.'
       }
       if (!billingName.trim()) {
-        return 'Ingresá la Razón Social o Nombre para la Factura A.'
+        return 'Ingresá la Razón Social o Nombre para la facturación.'
       }
+    }
+    if (requiresFiscalAddress && !billingFiscalAddress.trim()) {
+      return 'Ingresá tu Domicilio Fiscal para emitir Factura A.'
+    }
+    if (cfRequiresDni && billingDni.replace(/\D/g, '').length < 7) {
+      return `Por normativa de ARCA, para compras desde $${ARCA_CF_ID_LIMIT.toLocaleString('es-AR')} debés ingresar tu DNI o CUIL.`
     }
     return null
   }
+
+  const isStep2Invalid = Boolean(validateBilling())
 
   function validateStep3() {
     if (!selectedMethod) return 'Seleccioná un medio de pago para continuar.'
@@ -369,6 +493,8 @@ export default function CheckoutPage() {
   const deliveryOptions = shippingOptions.filter((o) => o.requiresAddress)
   const pickupOptions = shippingOptions.filter((o) => !o.requiresAddress)
   const isSubmitting = loading || mpLoading
+  const cuitDigits = billingCuit.replace(/\D/g, '')
+  const cuitValid = isValidCuit(cuitDigits)
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
@@ -383,7 +509,7 @@ export default function CheckoutPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Columna izquierda: Stepper + Paso actual */}
         <div className="lg:col-span-8 space-y-6">
-          {/* Barra de etapas tipo CompraGamer */}
+          {/* Barra de etapas */}
           <div className="flex items-center justify-between px-2 py-3">
             {STEPS.map((s, idx) => {
               const Icon = s.icon
@@ -466,7 +592,7 @@ export default function CheckoutPage() {
                     value={postalCode}
                     onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ''))}
                     placeholder="Ej: 4400"
-                    className="w-28 rounded-xl border border-slate-300 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-1.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                    className="w-28 rounded-xl border border-slate-300 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3 py-1.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
                   />
                   <button
                     type="submit"
@@ -568,34 +694,106 @@ export default function CheckoutPage() {
                 </div>
               )}
 
-              {/* Datos de dirección si eligió envío */}
+              {/* Dirección separada: Calle, Altura, Piso/Depto, Provincia y Ciudad */}
               {selectedShipping?.requiresAddress && (
-                <div className="rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-5 shadow-sm space-y-3">
+                <div className="rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-5 shadow-sm space-y-3.5">
                   <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     Dirección de entrega
                   </p>
-                  <input
-                    type="text"
-                    value={shippingAddress}
-                    onChange={(e) => setShippingAddress(e.target.value)}
-                    placeholder="Calle, altura, piso / depto"
-                    className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <div className="sm:col-span-6">
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Calle *
+                      </label>
+                      <input
+                        type="text"
+                        value={shippingStreet}
+                        onChange={(e) => setShippingStreet(e.target.value)}
+                        placeholder="Ej: Av. Belgrano"
+                        className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Altura *
+                      </label>
+                      <input
+                        type="text"
+                        value={shippingNumber}
+                        onChange={(e) => setShippingNumber(e.target.value)}
+                        placeholder="Ej: 1250"
+                        className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Piso / Depto
+                      </label>
+                      <input
+                        type="text"
+                        value={shippingFloorApt}
+                        onChange={(e) => setShippingFloorApt(e.target.value)}
+                        placeholder="Ej: 2° B"
+                        className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                      />
+                    </div>
+                  </div>
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      value={shippingCity}
-                      onChange={(e) => setShippingCity(e.target.value)}
-                      placeholder="Ciudad / Localidad"
-                      className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
-                    />
-                    <input
-                      type="text"
-                      value={shippingProvince}
-                      onChange={(e) => setShippingProvince(e.target.value)}
-                      placeholder="Provincia"
-                      className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
-                    />
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Provincia *
+                      </label>
+                      <select
+                        value={shippingProvince}
+                        onChange={(e) => setShippingProvince(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                      >
+                        <option value="">Seleccioná una provincia</option>
+                        {PROVINCIAS_ARG.map((prov) => (
+                          <option key={prov} value={prov}>
+                            {prov}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Ciudad / Localidad *
+                      </label>
+                      {citiesList.length > 0 ? (
+                        <select
+                          value={shippingCity}
+                          onChange={(e) => setShippingCity(e.target.value)}
+                          disabled={!shippingProvince || loadingCities}
+                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                        >
+                          <option value="">
+                            {loadingCities ? 'Cargando localidades...' : 'Seleccioná tu ciudad'}
+                          </option>
+                          {citiesList.map((city) => (
+                            <option key={city} value={city}>
+                              {city}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="text"
+                          value={shippingCity}
+                          onChange={(e) => setShippingCity(e.target.value)}
+                          disabled={!shippingProvince}
+                          placeholder={
+                            !shippingProvince
+                              ? 'Primero elegí una provincia'
+                              : loadingCities
+                              ? 'Cargando localidades...'
+                              : 'Escribí tu ciudad / localidad'
+                          }
+                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                        />
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -642,7 +840,10 @@ export default function CheckoutPage() {
                         <button
                           key={opt.value}
                           type="button"
-                          onClick={() => setBillingIva(opt.value)}
+                          onClick={() => {
+                            setBillingIva(opt.value)
+                            setError('')
+                          }}
                           className={`p-3.5 rounded-xl border-2 text-left flex items-center gap-3 transition-all ${
                             active
                               ? 'border-[#ad9468] bg-[#ad9468]/10 dark:bg-mz-darkSurface'
@@ -661,7 +862,7 @@ export default function CheckoutPage() {
                               {opt.label}
                             </p>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              Emite {opt.suggestedType === 'FACTURA_A' ? 'Factura A' : 'Factura B'}
+                              Emite {opt.suggestedType === 'FACTURA_A' ? 'Factura A (IVA discriminado)' : 'Factura B (IVA incluido)'}
                             </p>
                           </div>
                         </button>
@@ -673,14 +874,14 @@ export default function CheckoutPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                      Nombre y Apellido / Razón Social {billingIva === 'RESPONSABLE_INSCRIPTO' ? '*' : ''}
+                      {requiresCuit ? 'Razón Social / Nombre *' : 'Nombre y Apellido'}
                     </label>
                     <input
                       type="text"
                       value={billingName}
                       onChange={(e) => setBillingName(e.target.value)}
-                      placeholder="Ej: Marcela Zelaya o Estética SRL"
-                      className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                      placeholder={requiresCuit ? 'Ej: Estética SRL' : 'Tu nombre completo'}
+                      className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
                     />
                   </div>
                   <div>
@@ -692,23 +893,82 @@ export default function CheckoutPage() {
                       value={buyerEmail}
                       onChange={(e) => setBuyerEmail(e.target.value)}
                       placeholder="tu@correo.com"
-                      className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                      className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
                     />
                   </div>
                 </div>
 
-                {requiresCuit && (
+                {/* Campo dinámico: CUIT (obligatorio para RI, Monotributista, Exento) vs DNI/CUIL (Consumidor Final) */}
+                {requiresCuit ? (
+                  <div className="space-y-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        CUIT (obligatorio — 11 dígitos) *
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={13}
+                        value={billingCuit}
+                        onChange={(e) => setBillingCuit(formatCuitInput(e.target.value))}
+                        placeholder="Ingresá tu CUIT sin espacios"
+                        className={`w-full sm:w-72 rounded-xl border px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 ${
+                          cuitDigits.length > 0 && !cuitValid
+                            ? 'border-red-400 bg-red-50/40 dark:bg-red-950/20 focus:ring-red-400'
+                            : cuitValid
+                            ? 'border-emerald-500 bg-emerald-50/30 dark:bg-mz-darkSurface focus:ring-emerald-500'
+                            : 'border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface focus:ring-[#ad9468]'
+                        }`}
+                      />
+                      {cuitDigits.length > 0 && !cuitValid && (
+                        <p className="text-[11px] text-red-600 dark:text-red-400 mt-1">
+                          Ingresá un CUIT válido de 11 dígitos.
+                        </p>
+                      )}
+                    </div>
+
+                    {requiresFiscalAddress && (
+                      <div className="space-y-2 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            Domicilio Fiscal (obligatorio para Factura A) *
+                          </label>
+                          {selectedShipping?.requiresAddress && getComposedShippingAddress() && (
+                            <label className="inline-flex items-center gap-1.5 text-xs text-[#8a7046] dark:text-mz-peachLight cursor-pointer font-medium">
+                              <input
+                                type="checkbox"
+                                checked={sameAsShipping}
+                                onChange={(e) => setSameAsShipping(e.target.checked)}
+                                className="rounded accent-[#ad9468]"
+                              />
+                              Usar la misma dirección del envío
+                            </label>
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          value={billingFiscalAddress}
+                          onChange={(e) => {
+                            setSameAsShipping(false)
+                            setBillingFiscalAddress(e.target.value)
+                          }}
+                          placeholder="Calle, altura, ciudad y provincia fiscal"
+                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                        />
+                      </div>
+                    )}
+                  </div>
+                ) : (
                   <div className="pt-1">
                     <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                      CUIT {billingIva === 'RESPONSABLE_INSCRIPTO' ? '*' : '(opcional)'}
+                      DNI / CUIL {cfRequiresDni ? '(obligatorio por monto según ARCA) *' : '(opcional)'}
                     </label>
                     <input
                       type="text"
-                      maxLength={13}
-                      value={billingCuit}
-                      onChange={(e) => setBillingCuit(formatCuitInput(e.target.value))}
-                      placeholder="20-12345678-9"
-                      className="w-full sm:w-64 rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
+                      maxLength={11}
+                      value={billingDni}
+                      onChange={(e) => setBillingDni(e.target.value.replace(/\D/g, ''))}
+                      placeholder={cfRequiresDni ? 'Ingresá tu DNI o CUIL' : 'Opcional'}
+                      className="w-full sm:w-64 rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-slate-50 dark:bg-mz-darkSurface px-3.5 py-2.5 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic focus:outline-none focus:ring-2 focus:ring-[#ad9468]"
                     />
                   </div>
                 )}
@@ -725,7 +985,8 @@ export default function CheckoutPage() {
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="px-7 py-2.5 rounded-xl bg-[#ad9468] hover:bg-[#967e55] text-white text-sm font-bold shadow-sm transition-colors"
+                  disabled={isStep2Invalid}
+                  className="px-7 py-2.5 rounded-xl bg-[#ad9468] hover:bg-[#967e55] disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold shadow-sm transition-colors"
                 >
                   Siguiente
                 </button>
@@ -833,8 +1094,8 @@ export default function CheckoutPage() {
                           maxLength={19}
                           value={cardNumber}
                           onChange={(e) => setCardNumber(e.target.value.replace(/[^\d\s]/g, ''))}
-                          placeholder="4507 9900 0000 4905"
-                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3.5 py-2 text-sm text-black dark:text-white"
+                          placeholder="0000 0000 0000 0000"
+                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3.5 py-2 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic"
                         />
                       </div>
 
@@ -846,8 +1107,8 @@ export default function CheckoutPage() {
                           type="text"
                           value={cardHolder}
                           onChange={(e) => setCardHolder(e.target.value)}
-                          placeholder="JUAN PEREZ"
-                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3.5 py-2 text-sm text-black dark:text-white uppercase"
+                          placeholder="NOMBRE Y APELLIDO"
+                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3.5 py-2 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic uppercase"
                         />
                       </div>
 
@@ -861,8 +1122,8 @@ export default function CheckoutPage() {
                             maxLength={2}
                             value={expMonth}
                             onChange={(e) => setExpMonth(e.target.value.replace(/\D/g, ''))}
-                            placeholder="08"
-                            className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3 py-2 text-sm text-black dark:text-white"
+                            placeholder="MM"
+                            className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3 py-2 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic"
                           />
                         </div>
                         <div>
@@ -874,8 +1135,8 @@ export default function CheckoutPage() {
                             maxLength={4}
                             value={expYear}
                             onChange={(e) => setExpYear(e.target.value.replace(/\D/g, ''))}
-                            placeholder="28"
-                            className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3 py-2 text-sm text-black dark:text-white"
+                            placeholder="AA"
+                            className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3 py-2 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic"
                           />
                         </div>
                         <div>
@@ -887,8 +1148,8 @@ export default function CheckoutPage() {
                             maxLength={4}
                             value={cvv}
                             onChange={(e) => setCvv(e.target.value.replace(/\D/g, ''))}
-                            placeholder="123"
-                            className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3 py-2 text-sm text-black dark:text-white"
+                            placeholder="•••"
+                            className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3 py-2 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic"
                           />
                         </div>
                       </div>
@@ -902,8 +1163,8 @@ export default function CheckoutPage() {
                           maxLength={10}
                           value={dni}
                           onChange={(e) => setDni(e.target.value.replace(/\D/g, ''))}
-                          placeholder="30123456"
-                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3.5 py-2 text-sm text-black dark:text-white"
+                          placeholder="Sin puntos"
+                          className="w-full rounded-xl border border-slate-200 dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard px-3.5 py-2 text-sm text-black dark:text-white placeholder:text-slate-400/70 placeholder:italic"
                         />
                       </div>
                     </div>
@@ -1005,7 +1266,7 @@ export default function CheckoutPage() {
                     </strong>
                   </p>
                   <p className="text-slate-700 dark:text-slate-200">
-                    Valor a abonar: <strong>${grandTotal.toLocaleString('es-AR')} ARS</strong>
+                    Valor final a abonar (IVA incluido): <strong>${grandTotal.toLocaleString('es-AR')} ARS</strong>
                   </p>
                 </div>
               </div>
@@ -1031,7 +1292,7 @@ export default function CheckoutPage() {
                   </p>
                   {selectedShipping?.requiresAddress ? (
                     <p className="text-slate-600 dark:text-slate-300">
-                      Dirección: <strong>{shippingAddress}</strong> — {shippingCity}
+                      Dirección: <strong>{getComposedShippingAddress()}</strong> — {shippingCity}
                       {shippingProvince ? `, ${shippingProvince}` : ''} (CP: {postalCode})
                     </p>
                   ) : (
@@ -1067,6 +1328,16 @@ export default function CheckoutPage() {
                   {requiresCuit && billingCuit && (
                     <p className="text-slate-600 dark:text-slate-300">
                       CUIT: <strong>{billingCuit}</strong>
+                    </p>
+                  )}
+                  {!requiresCuit && billingDni && (
+                    <p className="text-slate-600 dark:text-slate-300">
+                      DNI / CUIL: <strong>{billingDni}</strong>
+                    </p>
+                  )}
+                  {requiresFiscalAddress && billingFiscalAddress && (
+                    <p className="text-slate-600 dark:text-slate-300">
+                      Domicilio Fiscal: <strong>{billingFiscalAddress}</strong>
                     </p>
                   )}
                   {(buyerEmail || user?.email) && (
@@ -1122,7 +1393,7 @@ export default function CheckoutPage() {
           )}
         </div>
 
-        {/* Columna derecha: RESUMEN sticky tipo CompraGamer */}
+        {/* Columna derecha: RESUMEN sticky (siempre precios finales con IVA incluido) */}
         <aside className="lg:col-span-4 rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-6 shadow-sm lg:sticky lg:top-24 space-y-5">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-mz-darkBorder pb-3">
             <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
@@ -1173,11 +1444,16 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          <div className="pt-4 border-t border-slate-200 dark:border-mz-darkBorder flex items-center justify-between">
-            <span className="text-base font-bold text-slate-900 dark:text-white">Total</span>
-            <span className="text-xl font-extrabold text-slate-900 dark:text-white">
-              ${grandTotal.toLocaleString('es-AR')} ARS
-            </span>
+          <div className="pt-4 border-t border-slate-200 dark:border-mz-darkBorder space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-base font-bold text-slate-900 dark:text-white">Total</span>
+              <span className="text-xl font-extrabold text-slate-900 dark:text-white">
+                ${grandTotal.toLocaleString('es-AR')} ARS
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 text-right">
+              Precios finales con IVA incluido
+            </p>
           </div>
         </aside>
       </div>

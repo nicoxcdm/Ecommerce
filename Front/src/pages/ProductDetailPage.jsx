@@ -170,6 +170,9 @@ export default function ProductDetailPage() {
             <p className="text-3xl font-extrabold text-slate-900 dark:text-white">
               ${Number(product.price).toLocaleString('es-AR')} <span className="text-sm font-normal text-slate-500">ARS</span>
             </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wide mt-1">
+              Precio sin impuestos nacionales: ${Math.round(Number(product.price) / (Number(product.ivaRate) === 10.5 ? 1.105 : 1.21)).toLocaleString('es-AR')}
+            </p>
           </div>
 
           <div className="py-6 flex-1">

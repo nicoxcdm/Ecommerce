@@ -244,9 +244,14 @@ export default function HomePage({
                           </p>
                         )}
                         <div className="flex items-center justify-between gap-2 mt-0.5">
-                          <p className="text-lg font-bold text-slate-900 dark:text-white">
-                            ${Number(product.price).toLocaleString('es-AR')}
-                          </p>
+                          <div>
+                            <p className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+                              ${Number(product.price).toLocaleString('es-AR')}
+                            </p>
+                            <p className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-tight mt-0.5">
+                              Precio sin impuestos nacionales: ${Math.round(Number(product.price) / (Number(product.ivaRate) === 10.5 ? 1.105 : 1.21)).toLocaleString('es-AR')}
+                            </p>
+                          </div>
                           <button
                             type="button"
                             onClick={() => addItem(product, 1)}
@@ -322,6 +327,9 @@ export default function HomePage({
                         )}
                         <p className="text-xl font-bold text-slate-900 dark:text-white">
                           ${Number(product.price).toLocaleString('es-AR')}
+                        </p>
+                        <p className="text-[10px] text-slate-400 dark:text-slate-500 uppercase tracking-tight mt-0.5">
+                          Precio sin impuestos nacionales: ${Math.round(Number(product.price) / (Number(product.ivaRate) === 10.5 ? 1.105 : 1.21)).toLocaleString('es-AR')}
                         </p>
                       </div>
                       <div className="flex items-center gap-2">

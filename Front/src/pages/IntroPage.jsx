@@ -20,17 +20,9 @@ export default function IntroPage() {
           onClick={() => navigate('/aparatologia')}
           className="group relative overflow-hidden rounded-3xl border border-[#ad9468]/40 dark:border-mz-darkBorder bg-white/95 dark:bg-mz-darkCard p-8 sm:p-10 text-center shadow-sm hover:shadow-xl hover:border-[#ad9468] transition-all flex flex-col items-center justify-between gap-7"
         >
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-[#ad9468]">
-              Equipamiento Profesional
-            </span>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Aparatología
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Equipos oficiales de estética profesional
-            </p>
-          </div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            Aparatología
+          </h1>
 
           <div className="flex items-center justify-center py-2">
             <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white border-2 border-[#ad9468]/40 group-hover:border-[#ad9468] shadow-md flex items-center justify-center p-4 transition-transform duration-300 group-hover:scale-105">
@@ -55,17 +47,9 @@ export default function IntroPage() {
           onKeyDown={(e) => e.key === 'Enter' && navigate('/productos')}
           className="group relative overflow-hidden rounded-3xl border border-[#ad9468]/40 dark:border-mz-darkBorder bg-white/95 dark:bg-mz-darkCard p-8 sm:p-10 text-center shadow-sm hover:shadow-xl hover:border-[#ad9468] transition-all flex flex-col items-center justify-between gap-7 cursor-pointer"
         >
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-[#ad9468]">
-              Cosmética y Laboratorios
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Productos
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Líneas profesionales de gabinete y apoyo domiciliario
-            </p>
-          </div>
+          <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+            Productos
+          </h2>
 
           {/* 5 logos en círculos: 3 arriba y 2 abajo centrados */}
           <div className="flex flex-col items-center gap-3.5 py-2">

@@ -7,6 +7,47 @@ import { useCart } from '../context/CartContext'
 import FilterSidebar from '../components/FilterSidebar'
 import AddProductModal from '../components/AddProductModal'
 
+const APARATOLOGIA_TREATMENT_MAP = {
+  'Estimulación Magnética': [
+    'teslagen max',
+    'teslagen duo (burst pulse)',
+    'teslagen (burst pulse)',
+    'teslagen duo (clasic)',
+    'teslagen (clasic)',
+  ],
+  'Tratamientos Reductores': [
+    'multitec',
+    'criotec',
+    'criotex2 (2 cabezales)',
+    'lipotex',
+    'dermo term',
+    'cavitex',
+    'criotex4 (4 cabezales)',
+    'criotex (1 cabezal)',
+  ],
+  Ozonoterapia: ['camara calor ozono - madera'],
+  'Estimulación de Colágeno': ['zolar w-7680', 'colageno w-7680', 'requpera'],
+  'Tratamiento Inflamatorio': [
+    'magnetoterapia 400g',
+    'tens - estimulador',
+    'tens - estimulador - iontoforesis',
+    'fourx',
+    'ultralyd 1',
+    'microc',
+  ],
+  'Tratamiento de Estrías': ['dermo brass', 'alta frecuencia'],
+  'Drenaje Linfático': ['presoterapia secuencial touch', 'presoterapia secuencial'],
+  'Tratamientos Anticelulíticos': ['magnetic shockwave', 'sonomax', 'transtec'],
+  'Tonificación Muscular': [
+    'ondas rusas +8',
+    'multionda',
+    'ondas rusas',
+    'interox',
+    'ondas rusas mini',
+  ],
+  Fotodepilación: ['beauty light ii (1 cabezal)'],
+}
+
 export default function HomePage({
   sectionMode = 'productos',
   categories,
@@ -118,8 +159,12 @@ export default function HomePage({
   const visibleProducts =
     sectionMode === 'aparatologia' && selectedTreatments.length > 0
       ? products.filter((p) => {
+          const normName = normalizeText(p.name)
           const haystack = normalizeText(`${p.name} ${p.description}`)
-          return selectedTreatments.some((t) => haystack.includes(normalizeText(t)))
+          return selectedTreatments.some((t) => {
+            const mapped = APARATOLOGIA_TREATMENT_MAP[t] || []
+            return mapped.includes(normName) || haystack.includes(normalizeText(t))
+          })
         })
       : products
 

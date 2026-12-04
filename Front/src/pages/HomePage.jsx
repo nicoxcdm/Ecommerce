@@ -22,6 +22,7 @@ export default function HomePage({
   const [products, setProducts] = useState([])
   const [laboratories, setLaboratories] = useState([])
   const [selectedLab, setSelectedLab] = useState('all')
+  const [selectedTreatments, setSelectedTreatments] = useState([])
   const [loading, setLoading] = useState(true)
   const [viewMode, setViewMode] = useState('grid') // 'grid' | 'list'
   const [minPrice, setMinPrice] = useState('')
@@ -85,15 +86,36 @@ export default function HomePage({
     return () => clearTimeout(timer)
   }, [fetchProducts])
 
+  function handleToggleTreatment(treatment) {
+    setSelectedTreatments((prev) =>
+      prev.includes(treatment) ? prev.filter((t) => t !== treatment) : [...prev, treatment]
+    )
+  }
+
   function handleResetFilters() {
-    onSelectCategory('all')
+    if (sectionMode !== 'aparatologia') onSelectCategory('all')
     setSelectedLab('all')
+    setSelectedTreatments([])
     onSearchChange('')
     setMinPrice('')
     setMaxPrice('')
     setOnSaleOnly(false)
     setSortBy('newest')
   }
+
+  const normalizeText = (str) =>
+    String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+
+  const visibleProducts =
+    sectionMode === 'aparatologia' && selectedTreatments.length > 0
+      ? products.filter((p) => {
+          const haystack = normalizeText(`${p.name} ${p.description}`)
+          return selectedTreatments.some((t) => haystack.includes(normalizeText(t)))
+        })
+      : products
 
   async function handleDeleteProduct(e, id) {
     e.preventDefault()
@@ -112,12 +134,15 @@ export default function HomePage({
       <div id="catalogo-productos" className="flex flex-col lg:flex-row gap-6">
         {/* Barra lateral de filtros */}
         <FilterSidebar
+          sectionMode={sectionMode}
           categories={categories}
           selectedCategory={selectedCategory}
           onSelectCategory={onSelectCategory}
           laboratories={laboratories}
           selectedLab={selectedLab}
           onSelectLab={setSelectedLab}
+          selectedTreatments={selectedTreatments}
+          onToggleTreatment={handleToggleTreatment}
           minPrice={minPrice}
           maxPrice={maxPrice}
           onMinPriceChange={setMinPrice}
@@ -138,7 +163,7 @@ export default function HomePage({
                 Catálogo de Productos
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {loading ? 'Cargando...' : `${products.length} producto${products.length === 1 ? '' : 's'} encontrado${products.length === 1 ? '' : 's'}`}
+                {loading ? 'Cargando...' : `${visibleProducts.length} producto${visibleProducts.length === 1 ? '' : 's'} encontrado${visibleProducts.length === 1 ? '' : 's'}`}
               </p>
             </div>
 
@@ -195,7 +220,7 @@ export default function HomePage({
                 />
               ))}
             </div>
-          ) : products.length === 0 ? (
+          ) : visibleProducts.length === 0 ? (
             <div className="rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-12 text-center">
               <p className="text-slate-600 dark:text-slate-300 font-medium">
                 No se encontraron productos con los filtros seleccionados.
@@ -213,7 +238,7 @@ export default function HomePage({
             </div>
           ) : viewMode === 'grid' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
-              {products.map((product) => {
+              {visibleProducts.map((product) => {
                 const discount =
                   product.listPrice && product.listPrice > product.price
                     ? Math.round(((product.listPrice - product.price) / product.listPrice) * 100)
@@ -308,7 +333,7 @@ export default function HomePage({
           ) : (
             /* Vista en Listado */
             <div className="space-y-3">
-              {products.map((product) => {
+              {visibleProducts.map((product) => {
                 const discount =
                   product.listPrice && product.listPrice > product.price
                     ? Math.round(((product.listPrice - product.price) / product.listPrice) * 100)

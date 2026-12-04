@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { LayoutGrid, List, Plus, ShoppingCart, Star, Trash2 } from 'lucide-react'
+import { LayoutGrid, List, Pencil, Plus, ShoppingCart, Star, Trash2 } from 'lucide-react'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import FilterSidebar from '../components/FilterSidebar'
 import AddProductModal from '../components/AddProductModal'
+import EditProductModal from '../components/EditProductModal'
 
 const APARATOLOGIA_TREATMENT_MAP = {
   'Estimulación Magnética': [
@@ -71,6 +72,7 @@ export default function HomePage({
   const [onSaleOnly, setOnSaleOnly] = useState(false)
   const [sortBy, setSortBy] = useState('newest')
   const [addModalOpen, setAddModalOpen] = useState(false)
+  const [editModalOpen, setEditModalOpen] = useState(false)
 
   useEffect(() => {
     api
@@ -219,6 +221,18 @@ export default function HomePage({
             </div>
 
             <div className="flex items-center gap-2.5">
+              {/* Botón Editar Producto (Solo ADMIN / DIRECTORA) */}
+              {isAdmin && products.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setEditModalOpen(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl border border-primary-600 text-primary-700 dark:text-mz-peachLight hover:bg-primary-50 dark:hover:bg-mz-darkSurface text-sm font-semibold shadow-sm transition-colors"
+                >
+                  <Pencil className="w-4 h-4" />
+                  Editar Producto
+                </button>
+              )}
+
               {/* Botón + Agregar Producto (Solo ADMIN / DIRECTORA) */}
               {isAdmin && (
                 <button
@@ -487,6 +501,15 @@ export default function HomePage({
         onClose={() => setAddModalOpen(false)}
         categories={categories}
         onCreated={() => fetchProducts()}
+      />
+
+      <EditProductModal
+        isOpen={editModalOpen}
+        onClose={() => setEditModalOpen(false)}
+        products={visibleProducts}
+        onUpdated={(updated) =>
+          setProducts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
+        }
       />
     </div>
   )

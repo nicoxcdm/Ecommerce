@@ -224,6 +224,47 @@ router.post("/", requireAuth, requireEcommerceAdmin, async (req, res, next) => {
   }
 });
 
+// PUT /api/products/:id (ADMIN / DIRECTORA)
+router.put("/:id", requireAuth, requireEcommerceAdmin, async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (Number.isNaN(id)) {
+      return res.status(400).json({ error: "ID inválido" });
+    }
+
+    const { name, description, price, listPrice, ivaRate, stock } = req.body || {};
+    const data = {};
+    if (name !== undefined && String(name).trim()) data.name = String(name).trim();
+    if (description !== undefined && String(description).trim()) data.description = String(description).trim();
+    if (price !== undefined && !Number.isNaN(Number(price)) && Number(price) > 0) data.price = Number(price);
+    if (listPrice !== undefined) {
+      data.listPrice = listPrice === "" || listPrice === null ? null : Number(listPrice);
+    }
+    if (ivaRate !== undefined && ivaRate !== "" && !Number.isNaN(Number(ivaRate))) {
+      data.ivaRate = Number(ivaRate);
+    }
+    if (stock !== undefined && stock !== "" && !Number.isNaN(Number(stock))) {
+      data.stock = Number(stock);
+    }
+
+    const updated = await prisma.ecommerceProduct.update({
+      where: { id },
+      data,
+      include: {
+        category: true,
+        laboratorio: true,
+        reviews: {
+          include: { user: { select: { id: true, firstName: true, lastName: true, role: true } } },
+        },
+      },
+    });
+
+    res.json(formatProduct(updated));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // DELETE /api/products/:id (ADMIN / DIRECTORA)
 router.delete("/:id", requireAuth, requireEcommerceAdmin, async (req, res, next) => {
   try {

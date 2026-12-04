@@ -354,10 +354,10 @@ export default function HomePage({
                     <div className="p-4 flex-1 flex flex-col">
                       {product.category && (
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-primary-600 mb-1">
-                          {product.category.slug === 'aparatologia' ||
-                          String(product.category.name || '').toLowerCase().includes('aparatolog')
+                          {product.category?.slug === 'aparatologia' ||
+                          String(product.category?.name || '').toLowerCase().includes('aparatolog')
                             ? 'TEXEL'
-                            : product.category.name}
+                            : product.laboratorio?.name || product.category?.name}
                         </span>
                       )}
                       <a
@@ -442,10 +442,10 @@ export default function HomePage({
                     <div className="flex-1 min-w-0">
                       {product.category && (
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-primary-600">
-                          {product.category.slug === 'aparatologia' ||
-                          String(product.category.name || '').toLowerCase().includes('aparatolog')
+                          {product.category?.slug === 'aparatologia' ||
+                          String(product.category?.name || '').toLowerCase().includes('aparatolog')
                             ? 'TEXEL'
-                            : product.category.name}
+                            : product.laboratorio?.name || product.category?.name}
                         </span>
                       )}
                       <a

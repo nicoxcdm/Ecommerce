@@ -80,6 +80,7 @@ function AppContent() {
               />
             }
           />
+          <Route path="/aparatologia/:id" element={<ProductDetailPage />} />
           <Route path="/producto/:id" element={<ProductDetailPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

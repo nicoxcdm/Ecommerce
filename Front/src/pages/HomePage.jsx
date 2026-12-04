@@ -158,9 +158,18 @@ export default function HomePage({
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
 
+  const isAparatologiaProduct = (p) =>
+    p?.category?.slug === 'aparatologia' ||
+    String(p?.category?.name || '').toLowerCase().includes('aparatolog')
+
+  const sectionFiltered =
+    sectionMode === 'productos'
+      ? products.filter((p) => !isAparatologiaProduct(p))
+      : products
+
   const visibleProducts =
     sectionMode === 'aparatologia' && selectedTreatments.length > 0
-      ? products.filter((p) => {
+      ? sectionFiltered.filter((p) => {
           const normName = normalizeText(p.name)
           const haystack = normalizeText(`${p.name} ${p.description}`)
           return selectedTreatments.some((t) => {
@@ -168,7 +177,7 @@ export default function HomePage({
             return mapped.includes(normName) || haystack.includes(normalizeText(t))
           })
         })
-      : products
+      : sectionFiltered
 
   async function handleDeleteProduct(e, id) {
     e.preventDefault()
@@ -315,7 +324,7 @@ export default function HomePage({
                     className="group rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col"
                   >
                     <a
-                      href={`/producto/${product.id}`}
+                      href={isAparatologiaProduct(product) ? `/aparatologia/${product.id}` : `/producto/${product.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="block relative aspect-square bg-slate-100 dark:bg-slate-800 overflow-hidden"
@@ -352,7 +361,7 @@ export default function HomePage({
                         </span>
                       )}
                       <a
-                        href={`/producto/${product.id}`}
+                        href={isAparatologiaProduct(product) ? `/aparatologia/${product.id}` : `/producto/${product.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="font-semibold text-slate-900 dark:text-white hover:text-primary-600 transition-colors line-clamp-2"
@@ -413,7 +422,7 @@ export default function HomePage({
                     className="rounded-2xl border border-mz-border dark:border-mz-darkBorder bg-white dark:bg-mz-darkCard p-4 shadow-sm hover:shadow-md transition-all flex flex-col sm:flex-row items-start sm:items-center gap-4"
                   >
                     <a
-                      href={`/producto/${product.id}`}
+                      href={isAparatologiaProduct(product) ? `/aparatologia/${product.id}` : `/producto/${product.id}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="relative w-full sm:w-32 h-32 rounded-xl bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0"
@@ -440,7 +449,7 @@ export default function HomePage({
                         </span>
                       )}
                       <a
-                        href={`/producto/${product.id}`}
+                        href={isAparatologiaProduct(product) ? `/aparatologia/${product.id}` : `/producto/${product.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="block text-base font-bold text-slate-900 dark:text-white hover:text-primary-600 transition-colors mt-0.5"

@@ -114,7 +114,9 @@ export default function FilterSidebar({
                   .filter(
                     (cat) =>
                       cat.slug !== 'laboratorios' &&
-                      String(cat.name || '').toLowerCase() !== 'laboratorios'
+                      String(cat.name || '').toLowerCase() !== 'laboratorios' &&
+                      cat.slug !== 'aparatologia' &&
+                      !String(cat.name || '').toLowerCase().includes('aparatolog')
                   )
                   .map((cat) => (
                     <option

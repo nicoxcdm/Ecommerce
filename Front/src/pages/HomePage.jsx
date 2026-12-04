@@ -47,6 +47,12 @@ export default function HomePage({
       setSelectedLab('all')
       if (aparatologia) onSelectCategory(String(aparatologia.id))
     } else if (sectionMode === 'productos') {
+      const aparatologia = categories.find(
+        (c) => c.slug === 'aparatologia' || String(c.name || '').toLowerCase().includes('aparatolog')
+      )
+      if (aparatologia && String(selectedCategory) === String(aparatologia.id)) {
+        onSelectCategory('all')
+      }
       const labParam = searchParams.get('lab')
       if (labParam && laboratories.length > 0) {
         const matched = laboratories.find(

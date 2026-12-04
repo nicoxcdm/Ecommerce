@@ -151,6 +151,52 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
+// POST /api/products/bulk (ADMIN / DIRECTORA - carga masiva)
+router.post("/bulk", requireAuth, requireEcommerceAdmin, async (req, res, next) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (items.length === 0) {
+      return res.status(400).json({ error: "No se enviaron productos para cargar" });
+    }
+
+    const existing = await prisma.ecommerceProduct.findMany({ select: { name: true } });
+    const existingNames = new Set(existing.map((p) => p.name.toLowerCase().trim()));
+
+    const toCreate = [];
+    for (const item of items) {
+      const name = String(item.name || "").trim();
+      const price = Number(item.price);
+      if (!name || Number.isNaN(price) || price <= 0) continue;
+      if (existingNames.has(name.toLowerCase())) continue;
+      existingNames.add(name.toLowerCase());
+
+      toCreate.push({
+        productId: item.product_id || `MZ-${Date.now().toString(36).toUpperCase()}-${toCreate.length}`,
+        name,
+        description: String(item.description || name).trim(),
+        price,
+        listPrice: item.listPrice !== undefined && item.listPrice !== null ? Number(item.listPrice) : price,
+        ivaRate: item.ivaRate !== undefined && !Number.isNaN(Number(item.ivaRate)) ? Number(item.ivaRate) : 21,
+        imageUrl: item.imageUrl || "/assets/products/placeholder.svg",
+        images: Array.isArray(item.images) ? item.images : [],
+        stock: item.stock !== undefined ? Number(item.stock) : 10,
+        categoryId: item.categoryId ? Number(item.categoryId) : null,
+        laboratorioId: item.laboratorioId ? Number(item.laboratorioId) : null,
+        createdById: req.user.id,
+      });
+    }
+
+    if (toCreate.length === 0) {
+      return res.json({ created: 0, skipped: items.length });
+    }
+
+    const result = await prisma.ecommerceProduct.createMany({ data: toCreate });
+    res.status(201).json({ created: result.count, skipped: items.length - result.count });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /api/products (ADMIN / DIRECTORA)
 router.post("/", requireAuth, requireEcommerceAdmin, async (req, res, next) => {
   try {

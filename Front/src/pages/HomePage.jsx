@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { LayoutGrid, List, Plus, ShoppingCart, Star, Trash2 } from 'lucide-react'
 import api from '../services/api'
 import { useAuth } from '../context/AuthContext'
@@ -6,15 +7,8 @@ import { useCart } from '../context/CartContext'
 import FilterSidebar from '../components/FilterSidebar'
 import AddProductModal from '../components/AddProductModal'
 
-const PRODUCT_BRANDS = [
-  { name: 'Dermassy', logo: '/assets/marcas/marca-dermassy.png', labMatch: 'dermassy' },
-  { name: 'Mira Dror', logo: '/assets/marcas/marca-mira-dror.png', labMatch: 'mira' },
-  { name: 'Cristina Moro', logo: '/assets/marcas/marca-cristina-moro.png', labMatch: 'moro' },
-  { name: 'Norma Bustos', logo: '/assets/marcas/marca-norma-bustos.png', labMatch: 'bustos' },
-  { name: 'Sentius', logo: '/assets/marcas/marca-sentius.png', labMatch: 'sentius' },
-]
-
 export default function HomePage({
+  sectionMode = 'productos',
   categories,
   selectedCategory,
   onSelectCategory,
@@ -23,6 +17,7 @@ export default function HomePage({
 }) {
   const { isAdmin } = useAuth()
   const { addItem } = useCart()
+  const [searchParams] = useSearchParams()
 
   const [products, setProducts] = useState([])
   const [laboratories, setLaboratories] = useState([])
@@ -41,6 +36,27 @@ export default function HomePage({
       .then((res) => setLaboratories(Array.isArray(res.data) ? res.data : []))
       .catch(() => setLaboratories([]))
   }, [])
+
+  // Pre-filtrar según la ruta (/aparatologia o /productos?lab=...)
+  useEffect(() => {
+    if (sectionMode === 'aparatologia') {
+      const aparatologia = categories.find(
+        (c) => c.slug === 'aparatologia' || String(c.name || '').toLowerCase().includes('aparatolog')
+      )
+      setSelectedLab('all')
+      if (aparatologia) onSelectCategory(String(aparatologia.id))
+    } else if (sectionMode === 'productos') {
+      const labParam = searchParams.get('lab')
+      if (labParam && laboratories.length > 0) {
+        const matched = laboratories.find(
+          (l) =>
+            String(l.name || '').toLowerCase().includes(labParam.toLowerCase()) ||
+            String(l.slug || '').toLowerCase().includes(labParam.toLowerCase())
+        )
+        if (matched) setSelectedLab(String(matched.id))
+      }
+    }
+  }, [sectionMode, categories, laboratories, searchParams])
 
   const fetchProducts = useCallback(async () => {
     setLoading(true)
@@ -91,118 +107,8 @@ export default function HomePage({
     }
   }
 
-  function handleSelectAparatologia() {
-    const aparatologia = categories.find(
-      (c) => c.slug === 'aparatologia' || String(c.name || '').toLowerCase().includes('aparatolog')
-    )
-    setSelectedLab('all')
-    onSelectCategory(aparatologia ? String(aparatologia.id) : 'all')
-    document.getElementById('catalogo-productos')?.scrollIntoView({ behavior: 'smooth' })
-  }
-
-  function handleSelectProductos(brandMatch = null) {
-    const cosmeticos = categories.find(
-      (c) => c.slug === 'cosmeticos' || String(c.name || '').toLowerCase().includes('cosm')
-    )
-    onSelectCategory(cosmeticos ? String(cosmeticos.id) : 'all')
-    if (brandMatch) {
-      const matchedLab = laboratories.find(
-        (l) =>
-          String(l.name || '').toLowerCase().includes(brandMatch) ||
-          String(l.slug || '').toLowerCase().includes(brandMatch)
-      )
-      setSelectedLab(matchedLab ? String(matchedLab.id) : 'all')
-    } else {
-      setSelectedLab('all')
-    }
-    document.getElementById('catalogo-productos')?.scrollIntoView({ behavior: 'smooth' })
-  }
-
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-8">
-      {/* Intro de la tienda: Aparatología (Texel) vs Productos (5 marcas en círculos) */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Tarjeta 1: Aparatología */}
-        <button
-          type="button"
-          onClick={handleSelectAparatologia}
-          className="group relative overflow-hidden rounded-3xl border border-[#ad9468]/40 dark:border-mz-darkBorder bg-white/90 dark:bg-mz-darkCard p-6 sm:p-8 text-left shadow-sm hover:shadow-lg hover:border-[#ad9468] transition-all flex flex-col items-center justify-between gap-5"
-        >
-          <div className="text-center space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-[#ad9468]">
-              Equipamiento Profesional
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Aparatología
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Equipos oficiales de estética profesional
-            </p>
-          </div>
-
-          <div className="flex items-center justify-center py-2">
-            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-white border-2 border-[#ad9468]/40 group-hover:border-[#ad9468] shadow-md flex items-center justify-center p-3.5 transition-transform duration-300 group-hover:scale-105">
-              <img
-                src="/assets/marcas/marca-texel.png"
-                alt="Texel"
-                className="w-full h-full object-contain"
-              />
-            </div>
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#ad9468] group-hover:bg-[#967e55] text-white text-xs font-bold uppercase tracking-wider transition-colors">
-            Ver Aparatología
-          </span>
-        </button>
-
-        {/* Tarjeta 2: Productos */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => handleSelectProductos()}
-          onKeyDown={(e) => e.key === 'Enter' && handleSelectProductos()}
-          className="group relative overflow-hidden rounded-3xl border border-[#ad9468]/40 dark:border-mz-darkBorder bg-white/90 dark:bg-mz-darkCard p-6 sm:p-8 text-left shadow-sm hover:shadow-lg hover:border-[#ad9468] transition-all flex flex-col items-center justify-between gap-5 cursor-pointer"
-        >
-          <div className="text-center space-y-1">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-[#ad9468]">
-              Cosmética y Laboratorios
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Productos
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Líneas profesionales de gabinete y apoyo domiciliario
-            </p>
-          </div>
-
-          {/* 5 logos en círculos uno al lado del otro */}
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-3.5 py-2">
-            {PRODUCT_BRANDS.map((brand) => (
-              <button
-                key={brand.name}
-                type="button"
-                title={brand.name}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleSelectProductos(brand.labMatch)
-                }}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white border-2 border-[#ad9468]/35 hover:border-[#ad9468] shadow-sm hover:shadow-md flex items-center justify-center p-2.5 transition-all duration-200 hover:scale-110"
-              >
-                <img
-                  src={brand.logo}
-                  alt={brand.name}
-                  className="w-full h-full object-contain"
-                />
-              </button>
-            ))}
-          </div>
-
-          <span className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#ad9468] group-hover:bg-[#967e55] text-white text-xs font-bold uppercase tracking-wider transition-colors">
-            Ver Productos
-          </span>
-        </div>
-      </section>
-
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6">
       <div id="catalogo-productos" className="flex flex-col lg:flex-row gap-6">
         {/* Barra lateral de filtros */}
         <FilterSidebar

@@ -131,7 +131,10 @@ export default function ProductDetailPage() {
         <div className="flex flex-col">
           {product.category && (
             <span className="text-xs font-semibold uppercase tracking-wider text-primary-600">
-              {product.category.name}
+              {product.category.slug === 'aparatologia' ||
+              String(product.category.name || '').toLowerCase().includes('aparatolog')
+                ? 'TEXEL'
+                : product.category.name}
             </span>
           )}
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white mt-1">

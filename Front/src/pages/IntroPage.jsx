@@ -67,26 +67,48 @@ export default function IntroPage() {
             </p>
           </div>
 
-          {/* 5 logos en círculos uno al lado del otro */}
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-3.5 py-2">
-            {PRODUCT_BRANDS.map((brand) => (
-              <button
-                key={brand.name}
-                type="button"
-                title={brand.name}
-                onClick={(e) => {
-                  e.stopPropagation()
-                  navigate(`/productos?lab=${encodeURIComponent(brand.labMatch)}`)
-                }}
-                className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white border-2 border-[#ad9468]/35 hover:border-[#ad9468] shadow-sm hover:shadow-md flex items-center justify-center p-2.5 transition-all duration-200 hover:scale-110"
-              >
-                <img
-                  src={brand.logo}
-                  alt={brand.name}
-                  className="w-full h-full object-contain"
-                />
-              </button>
-            ))}
+          {/* 5 logos en círculos: 3 arriba y 2 abajo centrados */}
+          <div className="flex flex-col items-center gap-3.5 py-2">
+            <div className="flex items-center justify-center gap-3.5 sm:gap-4">
+              {PRODUCT_BRANDS.slice(0, 3).map((brand) => (
+                <button
+                  key={brand.name}
+                  type="button"
+                  title={brand.name}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    navigate(`/productos?lab=${encodeURIComponent(brand.labMatch)}`)
+                  }}
+                  className="w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-white border-2 border-[#ad9468]/35 hover:border-[#ad9468] shadow-sm hover:shadow-md flex items-center justify-center p-2.5 transition-all duration-200 hover:scale-110"
+                >
+                  <img
+                    src={brand.logo}
+                    alt={brand.name}
+                    className="w-full h-full object-contain"
+                  />
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center justify-center gap-3.5 sm:gap-4">
+              {PRODUCT_BRANDS.slice(3).map((brand) => (
+                <button
+                  key={brand.name}
+                  type="button"
+                  title={brand.name}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    navigate(`/productos?lab=${encodeURIComponent(brand.labMatch)}`)
+                  }}
+                  className="w-20 h-20 sm:w-22 sm:h-22 rounded-full bg-white border-2 border-[#ad9468]/35 hover:border-[#ad9468] shadow-sm hover:shadow-md flex items-center justify-center p-2.5 transition-all duration-200 hover:scale-110"
+                >
+                  <img
+                    src={brand.logo}
+                    alt={brand.name}
+                    className="w-full h-full object-contain"
+                  />
+                </button>
+              ))}
+            </div>
           </div>
 
           <span className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-full bg-[#ad9468] group-hover:bg-[#967e55] text-white text-xs font-bold uppercase tracking-wider transition-colors">
